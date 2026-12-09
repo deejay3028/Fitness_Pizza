@@ -51,7 +51,7 @@ Under `/api`, the `workouts`, `exercises`, `routines`, and `goals` services supp
 
 ## GitHub CI/CD
 
-[Fitness Pizza CI/CD](.github/workflows/ci.yml) runs for pushes and pull requests. It enforces the 75% unit coverage threshold, uploads the coverage report, runs the PostgreSQL integration suite, and builds the frontend, API, and their Docker images. The container smoke test starts the three-service stack, seeds PostgreSQL, and reads the workouts through Nginx and the API. On the default branch, the workflow publishes the verified images to GitHub Container Registry (GHCR) and passes their digests to the deployment job.
+[Fitness Pizza CI/CD](.github/workflows/ci.yml) runs for pushes and pull requests. It enforces the 75% unit coverage threshold, uploads the coverage report, runs the PostgreSQL integration suite, and builds the frontend, API, and their Docker images. The container smoke test starts the three-service stack, seeds PostgreSQL, and reads the workouts through Nginx and the API. On the default branch, the workflow saves the tested images as a commit-tagged release artifact for the deployment job.
 
 ### Connect the central repository
 
@@ -69,10 +69,10 @@ If your checkout has no remote, use `git remote add origin https://github.com/de
 
 1. Use a private repository for self-hosted deployment. On a dedicated Linux x64 host, install Docker Engine, the Compose v2 plugin, and GitHub CLI. Give the runner account access to Docker. Register a repository-specific [self-hosted runner](https://docs.github.com/en/actions/hosting-your-own-runners/managing-self-hosted-runners/adding-self-hosted-runners) with the label `fitness-pizza-deploy` and run it as a service.
 2. On that host create a persistent directory, such as `/srv/fitness-pizza`, with a runner-readable `.env` based on `.env.example`. Set a PostgreSQL password. Leave the app bound to loopback and use a private network, SSH tunnel, or authenticated HTTPS reverse proxy to reach it. All visitors share one demo account.
-3. Set the repository Actions variable `DEPLOY_DIR` to that absolute directory. Create the `production` GitHub environment and restrict deployments to the default branch if your plan supports deployment branch policies. If GHCR packages already exist under your account, grant this repository Actions access to them.
+3. Set the repository Actions variable `DEPLOY_DIR` to that absolute directory. Create the `production` GitHub environment and restrict deployments to the default branch if your plan supports deployment branch policies.
 4. In GitHub, select **Actions → Fitness Pizza CI/CD → Run workflow**, select the default branch, and confirm. To also deploy after each successful push or merge to the default branch, set the repository Actions variable `DEPLOY_ENABLED` to `true`.
 
-The deployment uses Compose to pull the two verified image digests, waits for PostgreSQL and the API, and checks that the web container can reach the API. It uses the fixed `fitness-pizza-production` Compose project so the PostgreSQL volume persists across rolls. The Actions summary records the deployed image digests. To redeploy a previous application release, set `API_IMAGE` and `WEB_IMAGE` to the previous successful digests and run `bash scripts/deploy-compose.sh` on the host with GHCR pull access and `DEPLOY_DIR` set. Check database migration compatibility before rolling back and back up the persistent database volume.
+The deployment loads the images from the same workflow run, waits for PostgreSQL and the API, and checks that the web container can reach the API. It uses the fixed `fitness-pizza-production` Compose project so the PostgreSQL volume persists across deployments. The Actions summary records the deployed image tags. To redeploy a previous release, download and extract its `fitness-pizza-images-*` Actions artifact, set `IMAGE_ARCHIVE` to the extracted `.tar.gz` and `RELEASE_SHA` to that release's full commit SHA, and run `bash scripts/deploy-compose.sh` on the host with `DEPLOY_DIR` set. Artifacts are retained for seven days. Keep a copy of releases you may need later and check database migration compatibility before rolling back.
 
 ## Troubleshooting
 

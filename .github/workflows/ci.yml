@@ -7,12 +7,6 @@ jobs:
   verify:
     name: Test and build
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
-    outputs:
-      api: ${{ steps.publish.outputs.api }}
-      web: ${{ steps.publish.outputs.web }}
     services:
       postgres:
         image: postgres:17-alpine
@@ -55,25 +49,24 @@ jobs:
         run: |
           docker compose build
           bash scripts/smoke-compose.sh
-      - name: Publish verified images to GHCR
+      - name: Package verified images
         if: github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
-        id: publish
-        env:
-          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
-          export DOCKER_CONFIG
-          DOCKER_CONFIG="$(mktemp -d)"
-          trap 'rm -r -- "$DOCKER_CONFIG"' EXIT
-          printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          for component in api web; do
-            image="ghcr.io/${GITHUB_REPOSITORY,,}-$component"
-            docker tag "fitness-pizza-$component:local" "$image:$GITHUB_SHA"
-            docker push "$image:$GITHUB_SHA"
-            digest="$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$image:$GITHUB_SHA" | grep -F "$image@sha256:")"
-            printf '%s=%s\n' "$component" "$digest" >> "$GITHUB_OUTPUT"
-          done
+          docker tag fitness-pizza-api:local "fitness-pizza-api:$GITHUB_SHA"
+          docker tag fitness-pizza-web:local "fitness-pizza-web:$GITHUB_SHA"
+          docker save "fitness-pizza-api:$GITHUB_SHA" "fitness-pizza-web:$GITHUB_SHA" |
+            gzip -1 > "$RUNNER_TEMP/fitness-pizza-images.tar.gz"
+      - name: Upload verified release
+        if: github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        uses: actions/upload-artifact@v4
+        with:
+          name: fitness-pizza-images-${{ github.sha }}
+          path: ${{ runner.temp }}/fitness-pizza-images.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
 
   deploy:
     name: Deploy demo
@@ -87,9 +80,6 @@ jobs:
     concurrency:
       group: fitness-pizza-production
       cancel-in-progress: false
-    permissions:
-      contents: read
-      packages: read
     steps:
       - uses: actions/checkout@v4
         with:
@@ -106,17 +96,16 @@ jobs:
           else
             echo "A newer default-branch revision is available. Skipping this deployment."
           fi
+      - name: Download verified release
+        if: steps.current.outputs.deploy == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: fitness-pizza-images-${{ github.sha }}
+          path: ${{ runner.temp }}/fitness-pizza-${{ github.run_id }}/${{ github.run_attempt }}
       - name: Roll out the verified images
         if: steps.current.outputs.deploy == 'true'
         env:
           DEPLOY_DIR: ${{ vars.DEPLOY_DIR }}
-          API_IMAGE: ${{ needs.verify.outputs.api }}
-          WEB_IMAGE: ${{ needs.verify.outputs.web }}
-          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          export DOCKER_CONFIG
-          DOCKER_CONFIG="$(mktemp -d)"
-          trap 'rm -r -- "$DOCKER_CONFIG"' EXIT
-          printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          bash scripts/deploy-compose.sh
+          IMAGE_ARCHIVE: ${{ runner.temp }}/fitness-pizza-${{ github.run_id }}/${{ github.run_attempt }}/fitness-pizza-images.tar.gz
+          RELEASE_SHA: ${{ github.sha }}
+        run: bash scripts/deploy-compose.sh
