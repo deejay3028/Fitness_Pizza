@@ -51,7 +51,7 @@ async function save() {
   <form v-else class="form-stack" @submit.prevent="save">
     <section class="panel form-panel"><label>Routine name <input v-model="name" required maxlength="100" placeholder="e.g. Upper Body Strength"></label></section>
     <datalist id="routine-exercises"><option v-for="item in store.exercises" :key="item.id" :value="item.name" /></datalist>
-    <section v-for="(exercise, index) in exercises" :key="exercise.key" class="panel form-panel">
+    <section v-for="(exercise, index) in exercises" :key="exercise.key" class="panel form-panel exercise-panel">
       <div class="panel-heading"><h2>Exercise {{ index + 1 }}</h2>
         <div class="row-actions">
           <button class="icon-btn" type="button" :disabled="index === 0" :aria-label="'Move exercise ' + (index + 1) + ' up'" @click="move(index, -1)"><ChevronUp :size="18" /></button>

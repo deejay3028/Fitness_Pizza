@@ -1,6 +1,6 @@
 # Fitness Pizza
 
-Fitness Pizza is a personal fitness tracker for an HCI and software testing demonstration. It uses Vue 3, TypeScript, Pinia, Chart.js, FeathersJS, and PostgreSQL.
+Fitness Pizza is a personal fitness tracker for an HCI and software testing demonstration. Its Vue 3 frontend uses TypeScript, Pinia, and Chart.js. Its REST API uses Node.js's built-in HTTP server and PostgreSQL.
 
 ## Run with Docker
 
@@ -52,6 +52,12 @@ Under `/api`, the `workouts`, `exercises`, `routines`, and `goals` services supp
 ## GitHub CI/CD
 
 [Fitness Pizza CI/CD](.github/workflows/ci.yml) runs for pushes and pull requests. It enforces the 75% unit coverage threshold, uploads the coverage report, runs the PostgreSQL integration suite, and builds the frontend, API, and their Docker images. The container smoke test starts the three-service stack, seeds PostgreSQL, and reads the workouts through Nginx and the API. On the default branch, the workflow saves the tested images as a commit-tagged release artifact for the deployment job.
+
+### One-click demo in GitHub Codespaces
+
+[Open Fitness Pizza in Codespaces](https://codespaces.new/deejay3028/Fitness_Pizza?ref=main) and select **Create codespace**. GitHub builds the dev container, starts the three Compose services, and seeds the demo database. Once startup finishes, open **Fitness Pizza** on port **8080** in the **Ports** tab. Keep the port private for the shared demo account.
+
+The demo is available while the codespace is running. Reopening the same codespace starts the stack with the existing data. For a manual retry, run `bash .devcontainer/start-demo.sh`. Deleting the codespace removes its demo database. Use the deployment job below for a host that stays online.
 
 ### Connect the central repository
 

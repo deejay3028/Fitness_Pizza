@@ -1,6 +1,4 @@
 import { randomUUID } from 'node:crypto'
-import { BadRequest, Conflict, NotFound } from '@feathersjs/errors'
-import type { Id, Params } from '@feathersjs/feathers'
 import type { Pool, PoolClient } from 'pg'
 import type { ZodType } from 'zod'
 import {
@@ -9,6 +7,7 @@ import {
 } from '../../shared/model.js'
 import { fromRoutine, goalProgress, localDate, pace } from '../../shared/metrics.js'
 import { transaction } from './db.js'
+import { ApiError } from './errors.js'
 
 const owner = 'demo'
 type Queryable = Pool | PoolClient
@@ -24,14 +23,14 @@ const tables = {
 export function validate<T>(schema: ZodType<T>, data: unknown): T {
   const parsed = schema.safeParse(data)
   if (!parsed.success) {
-    throw new BadRequest(parsed.error.issues.map(issue => issue.path.join('.') + ' — ' + issue.message).join('; '))
+    throw new ApiError(400, parsed.error.issues.map(issue => issue.path.join('.') + ' — ' + issue.message).join('; '))
   }
   return parsed.data
 }
 
-function uuid(id: Id) {
+function uuid(id: string) {
   if (!/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(String(id))) {
-    throw new NotFound('Record not found')
+    throw new ApiError(404, 'Record not found')
   }
   return id
 }
@@ -96,11 +95,10 @@ export class Records<T extends Input> {
     return result.rows.map(row => row.data)
   }
 
-  async get(id: Id, _params?: Params, db: Queryable = this.pool) {
-    void _params
+  async get(id: string, db: Queryable = this.pool) {
     const result = await db.query<{data: Saved<T>}>(
       'SELECT data FROM ' + tables[this.table] + ' WHERE user_id=$1 AND id=$2', [owner, uuid(id)])
-    if (!result.rows[0]) throw new NotFound('Record not found')
+    if (!result.rows[0]) throw new ApiError(404, 'Record not found')
     return result.rows[0].data
   }
 
@@ -118,7 +116,7 @@ export class Records<T extends Input> {
         await db.query('INSERT INTO ' + this.table + ' (id,user_id,name) VALUES($1,$2,$3)', [id, owner, data.name])
       }
       await this.details?.(db, id, data)
-      return this.get(id, undefined, db)
+      return this.get(id, db)
     }))
   }
 
@@ -126,22 +124,22 @@ export class Records<T extends Input> {
     return validate(this.schema, input)
   }
 
-  async update(id: Id, input: unknown) {
+  async update(id: string, input: unknown) {
     const data = this.parse(input)
     return this.persist(() => transaction(this.pool, async db => {
       const result = await db.query('UPDATE ' + this.table + ' SET name=$3 WHERE user_id=$1 AND id=$2',
         [owner, uuid(id), data.name])
-      if (!result.rowCount) throw new NotFound('Record not found')
+      if (!result.rowCount) throw new ApiError(404, 'Record not found')
       await this.details?.(db, String(id), data)
-      return this.get(id, undefined, db)
+      return this.get(id, db)
     }))
   }
 
-  async remove(id: Id) {
+  async remove(id: string) {
     return this.persist(() => transaction(this.pool, async db => {
       const locked = await db.query('SELECT id FROM ' + this.table + ' WHERE user_id=$1 AND id=$2 FOR UPDATE', [owner, uuid(id)])
-      if (!locked.rowCount) throw new NotFound('Record not found')
-      const record = await this.get(id, undefined, db)
+      if (!locked.rowCount) throw new ApiError(404, 'Record not found')
+      const record = await this.get(id, db)
       await db.query('DELETE FROM ' + this.table + ' WHERE user_id=$1 AND id=$2', [owner, id])
       return record
     }))
@@ -152,8 +150,8 @@ export class Records<T extends Input> {
       return await operation()
     } catch (error) {
       const code = (error as {code?: string}).code
-      if (code === '23505') throw new Conflict('An exercise with that name already exists')
-      if (code === '23503') throw new Conflict('This exercise is still referenced by a workout, routine, or goal')
+      if (code === '23505') throw new ApiError(409, 'An exercise with that name already exists')
+      if (code === '23503') throw new ApiError(409, 'This exercise is still referenced by a workout, routine, or goal')
       throw error
     }
   }
@@ -162,14 +160,14 @@ export class Records<T extends Input> {
 export class PreferencesService {
   constructor(private pool: Pool) {}
 
-  async get(id: Id) {
-    if (id !== 'demo') throw new NotFound('Preferences not found')
+  async get(id: string) {
+    if (id !== 'demo') throw new ApiError(404, 'Preferences not found')
     const { rows } = await this.pool.query<Preferences>('SELECT name,weight,distance FROM user_preferences WHERE user_id=$1', [owner])
     return rows[0]
   }
 
-  async update(id: Id, input: unknown) {
-    if (id !== 'demo') throw new NotFound('Preferences not found')
+  async update(id: string, input: unknown) {
+    if (id !== 'demo') throw new ApiError(404, 'Preferences not found')
     const data = validate(preferencesSchema, input)
     const { rows } = await this.pool.query<Preferences>(
       'UPDATE user_preferences SET name=$2,weight=$3,distance=$4 WHERE user_id=$1 RETURNING name,weight,distance',
@@ -187,22 +185,22 @@ export function services(pool: Pool) {
   return {
     workouts, routines, exercises, preferences, goals,
     routineDrafts: {
-      async get(id: Id, params?: Params) {
-        const date = validate(workoutSchema.options[0].shape.date, params?.query?.date ?? localDate())
+      async get(id: string, requestedDate?: string) {
+        const date = validate(workoutSchema.options[0].shape.date, requestedDate ?? localDate())
         return fromRoutine(await routines.get(id), date)
       }
     },
     goalProgress: {
-      async find(params?: Params) {
-        const date = validate(workoutSchema.options[0].shape.date, params?.query?.date ?? localDate())
+      async find(requestedDate?: string) {
+        const date = validate(workoutSchema.options[0].shape.date, requestedDate ?? localDate())
         const [targets, history] = await Promise.all([goals.find(), workouts.find()])
         return targets.map(goal => ({ ...goal, ...goalProgress(goal, history, date) }))
       }
     },
     cardioMetrics: {
-      async get(id: Id) {
+      async get(id: string) {
         const workout = await workouts.get(id)
-        if (workout.kind !== 'cardio') throw new NotFound('Cardio workout not found')
+        if (workout.kind !== 'cardio') throw new ApiError(404, 'Cardio workout not found')
         const settings = await preferences.get(owner)
         return { pace: pace(workout.duration, workout.distance, settings.distance, workout.activity) }
       }

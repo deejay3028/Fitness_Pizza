@@ -18,7 +18,10 @@ vi.mock('../src/db.js', () => ({
   transaction: (_pool: unknown, operation: (db: object) => unknown) => operation({ query: mocks.query })
 }))
 vi.mock('../src/app.js', () => ({
-  createApp: () => ({ listen: mocks.listen, teardown: mocks.teardown })
+  createApp: () => Object.assign(new EventEmitter(), {
+    listen: mocks.listen,
+    [Symbol.asyncDispose]: mocks.teardown
+  })
 }))
 vi.mock('../src/services.js', () => ({
   writeGoal: mocks.writeGoal, writeRoutine: mocks.writeRoutine, writeWorkout: mocks.writeWorkout
@@ -39,10 +42,8 @@ describe('entrypoints', () => {
   it('migrates, starts listening, and registers graceful shutdown', async () => {
     vi.stubEnv('PORT', undefined)
     vi.stubEnv('HOST', undefined)
-    const server = new EventEmitter()
-    mocks.listen.mockImplementation(() => {
-      setTimeout(() => server.emit('listening'), 0)
-      return server
+    mocks.listen.mockImplementation(function (this: EventEmitter) {
+      setTimeout(() => this.emit('listening'), 0)
     })
     await import('../src/server')
     expect(mocks.migrate).toHaveBeenCalledOnce()
@@ -56,7 +57,9 @@ describe('entrypoints', () => {
   it('releases the pool if startup fails', async () => {
     vi.stubEnv('PORT', '9000')
     vi.stubEnv('HOST', '0.0.0.0')
-    mocks.listen.mockRejectedValueOnce(new Error('Cannot listen'))
+    mocks.listen.mockImplementationOnce(function (this: EventEmitter) {
+      setTimeout(() => this.emit('error', new Error('Cannot listen')), 0)
+    })
     await expect(import('../src/server')).rejects.toThrow('Cannot listen')
     expect(mocks.listen).toHaveBeenCalledWith(9000, '0.0.0.0')
     expect(mocks.end).toHaveBeenCalledOnce()

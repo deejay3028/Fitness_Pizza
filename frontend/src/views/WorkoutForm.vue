@@ -131,7 +131,7 @@ async function save() {
     </section>
     <template v-else>
       <datalist id="exercise-names"><option v-for="item in store.exercises" :key="item.id" :value="item.name" /></datalist>
-      <section v-for="(exercise, index) in exercises" :key="exercise.key" class="panel form-panel">
+      <section v-for="(exercise, index) in exercises" :key="exercise.key" class="panel form-panel exercise-panel">
         <div class="panel-heading">
           <h2><Dumbbell :size="20" /> Exercise {{ index + 1 }}</h2>
           <button type="button" class="icon-btn danger-text" :aria-label="'Remove exercise ' + (index + 1)"

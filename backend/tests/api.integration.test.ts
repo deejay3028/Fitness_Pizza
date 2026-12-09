@@ -31,9 +31,9 @@ describe('REST API and PostgreSQL', () => {
     await migrate(pool, sourceMigrations)
     await migrate(pool, sourceMigrations)
     app = createApp(pool)
-    const server = await app.listen(0, '127.0.0.1')
-    if (!server.listening) await once(server, 'listening')
-    base = 'http://127.0.0.1:' + (server.address() as AddressInfo).port + '/api/'
+    app.listen(0, '127.0.0.1')
+    await once(app, 'listening')
+    base = 'http://127.0.0.1:' + (app.address() as AddressInfo).port + '/api/'
   })
 
   beforeEach(async () => {
@@ -42,7 +42,7 @@ describe('REST API and PostgreSQL', () => {
   })
 
   afterAll(async () => {
-    await app?.teardown()
+    await app?.[Symbol.asyncDispose]()
     await pool?.end()
     if (admin) {
       await admin.query('DROP SCHEMA IF EXISTS ' + schema + ' CASCADE')

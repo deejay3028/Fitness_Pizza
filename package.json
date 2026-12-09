@@ -19,9 +19,6 @@
     "test:integration": "vitest run --config backend/vitest.integration.config.ts"
   },
   "dependencies": {
-    "@feathersjs/errors": "^5.0.35",
-    "@feathersjs/express": "^5.0.35",
-    "@feathersjs/feathers": "^5.0.35",
     "chart.js": "^4.4.9",
     "lucide-vue-next": "^0.468.0",
     "pg": "^8.16.0",

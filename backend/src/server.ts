@@ -7,14 +7,14 @@ import { connect, migrate } from './db.js'
 const pool = connect()
 try {
   await migrate(pool, pathToFileURL(resolve('database/migrations') + '/'))
-  const app = createApp(pool)
+  const server = createApp(pool)
   const port = Number(process.env.PORT || 3030)
-  const server = await app.listen(port, process.env.HOST || '127.0.0.1')
-  if (!server.listening) await once(server, 'listening')
+  server.listen(port, process.env.HOST || '127.0.0.1')
+  await once(server, 'listening')
   console.log('Fitness Pizza API listening on port ' + port)
   for (const signal of ['SIGTERM', 'SIGINT'] as const) {
     process.once(signal, async () => {
-      await app.teardown()
+      await server[Symbol.asyncDispose]()
       await pool.end()
     })
   }

@@ -1,0 +1,16 @@
+{
+  "name": "Fitness Pizza Demo",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:3-22",
+  "features": {
+    "ghcr.io/devcontainers/features/docker-in-docker:4": {}
+  },
+  "postStartCommand": "bash .devcontainer/start-demo.sh",
+  "waitFor": "postStartCommand",
+  "forwardPorts": [8080],
+  "portsAttributes": {
+    "8080": {
+      "label": "Fitness Pizza",
+      "onAutoForward": "openPreview"
+    }
+  }
+}
