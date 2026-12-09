@@ -55,7 +55,7 @@ Under `/api`, the `workouts`, `exercises`, `routines`, and `goals` services supp
 
 ### One-click demo in GitHub Codespaces
 
-[Open Fitness Pizza in Codespaces](https://codespaces.new/deejay3028/Fitness_Pizza?ref=main) and select **Create codespace**. GitHub builds the dev container, starts the three Compose services, and seeds the demo database. Once startup finishes, open **Fitness Pizza** on port **8080** in the **Ports** tab. Keep the port private for the shared demo account.
+[Open Fitness Pizza in Codespaces](https://codespaces.new/deejay3028/Fitness_Pizza/tree/main?quickstart=1) and select **Create codespace** or resume an existing demo. GitHub builds the dev container, starts the three Compose services, and seeds the demo database. Once startup finishes, open **Fitness Pizza** on port **8080** in the **Ports** tab. Keep the port private for the shared demo account.
 
 The demo is available while the codespace is running. Reopening the same codespace starts the stack with the existing data. For a manual retry, run `bash .devcontainer/start-demo.sh`. Deleting the codespace removes its demo database. Use the deployment job below for a host that stays online.
 
