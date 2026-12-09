@@ -1,0 +1,77 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { EventEmitter } from 'node:events'
+
+const mocks = vi.hoisted(() => {
+  const query = vi.fn()
+  const end = vi.fn()
+  const migrate = vi.fn()
+  const listen = vi.fn()
+  const teardown = vi.fn()
+  const writeGoal = vi.fn()
+  const writeRoutine = vi.fn()
+  const writeWorkout = vi.fn()
+  return { query, end, migrate, listen, teardown, writeGoal, writeRoutine, writeWorkout }
+})
+vi.mock('../src/db.js', () => ({
+  connect: () => ({ end: mocks.end }),
+  migrate: mocks.migrate,
+  transaction: (_pool: unknown, operation: (db: object) => unknown) => operation({ query: mocks.query })
+}))
+vi.mock('../src/app.js', () => ({
+  createApp: () => ({ listen: mocks.listen, teardown: mocks.teardown })
+}))
+vi.mock('../src/services.js', () => ({
+  writeGoal: mocks.writeGoal, writeRoutine: mocks.writeRoutine, writeWorkout: mocks.writeWorkout
+}))
+
+beforeEach(() => {
+  vi.resetModules()
+  vi.resetAllMocks()
+  vi.spyOn(console, 'log').mockImplementation(() => {})
+  vi.spyOn(process, 'once').mockImplementation(() => process)
+})
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllEnvs()
+})
+
+describe('entrypoints', () => {
+  it('migrates, starts listening, and registers graceful shutdown', async () => {
+    vi.stubEnv('PORT', undefined)
+    vi.stubEnv('HOST', undefined)
+    const server = new EventEmitter()
+    mocks.listen.mockImplementation(() => {
+      setTimeout(() => server.emit('listening'), 0)
+      return server
+    })
+    await import('../src/server')
+    expect(mocks.migrate).toHaveBeenCalledOnce()
+    expect(mocks.listen).toHaveBeenCalledWith(3030, '127.0.0.1')
+    const shutdown = vi.mocked(process.once).mock.calls.find(([signal]) => signal === 'SIGTERM')?.[1]
+    await shutdown?.()
+    expect(mocks.teardown).toHaveBeenCalledOnce()
+    expect(mocks.end).toHaveBeenCalledOnce()
+  })
+
+  it('releases the pool if startup fails', async () => {
+    vi.stubEnv('PORT', '9000')
+    vi.stubEnv('HOST', '0.0.0.0')
+    mocks.listen.mockRejectedValueOnce(new Error('Cannot listen'))
+    await expect(import('../src/server')).rejects.toThrow('Cannot listen')
+    expect(mocks.listen).toHaveBeenCalledWith(9000, '0.0.0.0')
+    expect(mocks.end).toHaveBeenCalledOnce()
+  })
+
+  it('seeds sample records once per database', async () => {
+    mocks.query.mockResolvedValue({ rowCount: 1 })
+    await import('../src/seed')
+    expect(mocks.writeRoutine).toHaveBeenCalledTimes(2)
+    expect(mocks.writeWorkout).toHaveBeenCalledTimes(6)
+    expect(mocks.writeGoal).toHaveBeenCalledTimes(3)
+    vi.resetModules()
+    mocks.query.mockResolvedValue({ rowCount: 0 })
+    await import('../src/seed')
+    expect(mocks.writeGoal).toHaveBeenCalledTimes(3)
+    expect(mocks.end).toHaveBeenCalledTimes(2)
+  })
+})

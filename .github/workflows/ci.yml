@@ -1,0 +1,122 @@
+name: Fitness Pizza CI/CD
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Test and build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      api: ${{ steps.publish.outputs.api }}
+      web: ${{ steps.publish.outputs.web }}
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: fitness_test
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: fitness_pizza_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U fitness_test -d fitness_pizza_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run coverage
+      - name: Upload coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-coverage
+          path: coverage/
+      - run: npm run test:integration
+        env:
+          TEST_DATABASE_URL: postgres://fitness_test:ci-only@localhost:5432/fitness_pizza_test
+      - run: npm run build
+      - name: Build and smoke test container images
+        env:
+          COMPOSE_PROJECT_NAME: fitness-pizza-smoke
+          POSTGRES_PASSWORD: ci-only
+          WEB_PORT: 18080
+        run: |
+          docker compose build
+          bash scripts/smoke-compose.sh
+      - name: Publish verified images to GHCR
+        if: github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        id: publish
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          export DOCKER_CONFIG
+          DOCKER_CONFIG="$(mktemp -d)"
+          trap 'rm -r -- "$DOCKER_CONFIG"' EXIT
+          printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for component in api web; do
+            image="ghcr.io/${GITHUB_REPOSITORY,,}-$component"
+            docker tag "fitness-pizza-$component:local" "$image:$GITHUB_SHA"
+            docker push "$image:$GITHUB_SHA"
+            digest="$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$image:$GITHUB_SHA" | grep -F "$image@sha256:")"
+            printf '%s=%s\n' "$component" "$digest" >> "$GITHUB_OUTPUT"
+          done
+
+  deploy:
+    name: Deploy demo
+    needs: verify
+    if: >-
+      github.event_name != 'pull_request' &&
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+      (vars.DEPLOY_ENABLED == 'true' || github.event_name == 'workflow_dispatch')
+    runs-on: [self-hosted, linux, x64, fitness-pizza-deploy]
+    environment: production
+    concurrency:
+      group: fitness-pizza-production
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check that this is the current default-branch revision
+        id: current
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          revision="$(gh api --method GET "repos/$GITHUB_REPOSITORY/commits" -f sha="$BRANCH" -F per_page=1 --jq '.[0].sha')"
+          if [[ "$revision" == "$GITHUB_SHA" ]]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "A newer default-branch revision is available. Skipping this deployment."
+          fi
+      - name: Roll out the verified images
+        if: steps.current.outputs.deploy == 'true'
+        env:
+          DEPLOY_DIR: ${{ vars.DEPLOY_DIR }}
+          API_IMAGE: ${{ needs.verify.outputs.api }}
+          WEB_IMAGE: ${{ needs.verify.outputs.web }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          export DOCKER_CONFIG
+          DOCKER_CONFIG="$(mktemp -d)"
+          trap 'rm -r -- "$DOCKER_CONFIG"' EXIT
+          printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          bash scripts/deploy-compose.sh

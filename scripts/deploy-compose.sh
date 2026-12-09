@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+: "${DEPLOY_DIR:?Set DEPLOY_DIR to the absolute deployment directory}"
+: "${API_IMAGE:?Set API_IMAGE to the published API digest}"
+: "${WEB_IMAGE:?Set WEB_IMAGE to the published web digest}"
+if [[ "$DEPLOY_DIR" != /* || ! -f "$DEPLOY_DIR/.env" ]]; then
+  echo "DEPLOY_DIR must be an absolute directory containing .env" >&2
+  exit 1
+fi
+for image in "$API_IMAGE" "$WEB_IMAGE"; do
+  if [[ ! "$image" =~ ^ghcr\.io/[a-z0-9._/-]+@sha256:[a-f0-9]{64}$ ]]; then
+    echo "Expected a digest-pinned GHCR image" >&2
+    exit 1
+  fi
+done
+
+root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+compose=(docker compose --project-name fitness-pizza-production --project-directory "$root"
+  --file "$root/docker-compose.yml" --env-file "$DEPLOY_DIR/.env")
+export API_IMAGE WEB_IMAGE
+
+"${compose[@]}" pull --policy always backend frontend
+if "${compose[@]}" up -d --no-build --wait --wait-timeout 120; then
+  printf 'API_IMAGE=%s\nWEB_IMAGE=%s\n' "$API_IMAGE" "$WEB_IMAGE" >> "${GITHUB_STEP_SUMMARY:-/dev/stdout}"
+else
+  "${compose[@]}" ps
+  "${compose[@]}" logs --tail 75
+  exit 1
+fi
