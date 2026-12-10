@@ -45,6 +45,7 @@ CREATE TABLE workouts (
   user_id text NOT NULL REFERENCES users(id),
   name text NOT NULL,
   date date NOT NULL,
+  completed_time time(0),
   kind text NOT NULL CHECK (kind IN ('strength','cardio')),
   UNIQUE (user_id, id, kind)
 );
@@ -112,6 +113,7 @@ SELECT r.user_id, r.id, jsonb_build_object('id', r.id, 'name', r.name, 'exercise
 CREATE VIEW workout_records AS
 SELECT w.user_id, w.id, w.date,
   jsonb_build_object('id', w.id, 'name', w.name, 'date', w.date, 'kind', w.kind) ||
+  jsonb_strip_nulls(jsonb_build_object('time', left(w.completed_time::text, 5))) ||
   CASE WHEN w.kind = 'strength' THEN jsonb_build_object('exercises', (
     SELECT coalesce(jsonb_agg(jsonb_build_object('name', e.name, 'sets', (
       SELECT coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
@@ -120,7 +122,7 @@ SELECT w.user_id, w.id, w.date,
     )) ORDER BY we.position), '[]')
     FROM workout_exercises we JOIN exercises e ON e.id = we.exercise_id WHERE we.workout_id = w.id
   )) ELSE jsonb_strip_nulls(jsonb_build_object('activity', c.activity, 'duration', c.duration,
-    'distance', c.distance, 'intensity', c.intensity, 'notes', c.notes)) END AS data
+    'distance', c.distance, 'intensity', c.intensity, 'notes', c.notes)) END AS data, w.completed_time
 FROM workouts w LEFT JOIN cardio_activities c ON c.workout_id = w.id;
 
 CREATE VIEW goal_records AS

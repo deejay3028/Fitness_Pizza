@@ -1,11 +1,13 @@
+// Creates the Node HTTP API, routes resource requests, and handles JSON and HTTP error responses.
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { Pool } from 'pg'
 import { ApiError } from './errors.js'
 import { services } from './services.js'
 
 const limit = 256 * 1024
-type Handler = (id: string, query: URLSearchParams, body: unknown) => Promise<unknown>
+type Handler = (id: string, body: unknown) => Promise<unknown>
 type Methods = Partial<Record<string, Handler>>
+type ResourceRoutes = [collection: Methods, item: Methods]
 
 function records(service: {
   find(): Promise<unknown>
@@ -13,10 +15,10 @@ function records(service: {
   create(body: unknown): Promise<unknown>
   update(id: string, body: unknown): Promise<unknown>
   remove(id: string): Promise<unknown>
-}): [Methods, Methods] {
+}): ResourceRoutes {
   return [
-    { GET: () => service.find(), POST: (_id, _query, body) => service.create(body) },
-    { GET: id => service.get(id), PUT: (id, _query, body) => service.update(id, body),
+    { GET: () => service.find(), POST: (_id, body) => service.create(body) },
+    { GET: id => service.get(id), PUT: (id, body) => service.update(id, body),
       DELETE: id => service.remove(id) }
   ]
 }
@@ -25,6 +27,7 @@ async function readJson(request: IncomingMessage) {
   if (Number(request.headers['content-length']) > limit) throw new ApiError(413, 'Request body exceeds 256 KB')
   const chunks: Buffer[] = []
   let size = 0
+  // Count streamed bytes too. Leaving the stream open lets us send a 413 response.
   for await (const chunk of request.iterator({ destroyOnReturn: false })) {
     size += chunk.length
     if (size > limit) throw new ApiError(413, 'Request body exceeds 256 KB')
@@ -49,15 +52,16 @@ function sendJson(response: ServerResponse, code: number, body: unknown) {
 
 export function createApp(pool: Pool, frontendOrigin = process.env.FRONTEND_ORIGIN) {
   const api = services(pool)
-  const routes = new Map<string, [Methods, Methods]>([
+  // Routes handle HTTP details and delegate record operations to the services.
+  const routes = new Map<string, ResourceRoutes>([
     ['workouts', records(api.workouts)],
     ['routines', records(api.routines)],
     ['exercises', records(api.exercises)],
     ['goals', records(api.goals)],
-    ['preferences', [{}, { GET: id => api.preferences.get(id), PUT: (id, _query, body) => api.preferences.update(id, body) }]],
-    ['routine-drafts', [{}, { GET: (id, query) => api.routineDrafts.get(id, query.get('date') ?? undefined) }]],
-    ['goal-progress', [{ GET: (_id, query) => api.goalProgress.find(query.get('date') ?? undefined) }, {}]],
-    ['cardio-metrics', [{}, { GET: id => api.cardioMetrics.get(id) }]]
+    ['preferences', [{}, {
+      GET: id => api.preferences.get(id),
+      PUT: (id, body) => api.preferences.update(id, body)
+    }]]
   ])
 
   return createServer(async (request, response) => {
@@ -90,9 +94,11 @@ export function createApp(pool: Pool, frontendOrigin = process.env.FRONTEND_ORIG
         response.setHeader('Allow', allowed)
         throw new ApiError(405, 'Method not allowed')
       }
-      const id = match[2] ? decodeURIComponent(match[2]) : ''
+      const encodedId = match[2]
+      const id = encodedId ? decodeURIComponent(encodedId) : ''
       const body = method === 'POST' || method === 'PUT' ? await readJson(request) : undefined
-      sendJson(response, method === 'POST' ? 201 : 200, await handler(id, url.searchParams, body))
+      const result = await handler(id, body)
+      sendJson(response, method === 'POST' ? 201 : 200, result)
     } catch (error) {
       if (!request.readableEnded) request.resume()
       if (response.destroyed) return

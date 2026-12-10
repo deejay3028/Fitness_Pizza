@@ -1,11 +1,13 @@
+<!-- Edits an ordered list of routine exercises and validates the template before saving. -->
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ChevronDown, ChevronUp, Plus, Trash2 } from 'lucide-vue-next'
 import { routineSchema, type Routine } from '../../../shared/model'
-import { fromWeight, toWeight } from '../../../shared/metrics'
+import { fromWeight } from '../../../shared/metrics'
 import { useFitness } from '../store'
 import { check, inputAmount, measurement, quantity } from '../forms'
+import { weightValue } from '../ui'
 import PageHeading from '../components/PageHeading.vue'
 
 const store = useFitness()
@@ -16,9 +18,10 @@ const record = store.routines.find(item => item.id === id)
 const unit = store.preferences.weight
 const name = ref(record?.name ?? '')
 let key = 0
+// Keep row keys stable when exercises move and retain the original weight for saving.
 function row(exercise: Routine['exercises'][number] = { name: '', sets: 3, reps: 8 }) {
   return { ...exercise, key: ++key, original: exercise.weight,
-    weight: exercise.weight === undefined ? undefined : inputAmount(toWeight(exercise.weight, unit)) }
+    weight: exercise.weight === undefined ? undefined : inputAmount(weightValue(exercise.weight, unit)) }
 }
 const exercises = ref(record ? record.exercises.map(row) : [row()])
 const busy = ref(false)
@@ -34,7 +37,7 @@ async function save() {
     const data = check(routineSchema, { name: name.value, exercises: exercises.value.map(exercise => ({
       name: exercise.name, sets: quantity(exercise.sets), reps: quantity(exercise.reps),
       weight: exercise.weight === undefined || (exercise.weight as unknown) === '' ? undefined :
-        measurement(exercise.weight, exercise.original, value => toWeight(value, unit), value => fromWeight(value, unit))
+        measurement(exercise.weight, exercise.original, value => weightValue(value, unit), value => fromWeight(value, unit))
     })) })
     await store.save('routines', data, id, 'Routine saved.')
     await router.push('/routines')

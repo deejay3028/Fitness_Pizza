@@ -1,3 +1,4 @@
+<!-- Lists saved workout templates and provides actions to start a session, edit, or delete a routine. -->
 <script setup lang="ts">
 import { ref } from 'vue'
 import { ClipboardList, Play, Plus, Trash2 } from 'lucide-vue-next'
@@ -25,13 +26,14 @@ async function remove(id: string, name: string) {
     <RouterLink class="btn primary" to="/routines/new"><Plus :size="18" /> New routine</RouterLink>
   </PageHeading>
   <p v-if="error" class="notice error" role="alert">{{ error }}</p>
-  <div v-if="store.routines.length" class="card-grid">
-    <article v-for="routine in store.routines" :key="routine.id" class="panel choice">
-      <span class="tile lavender"><ClipboardList :size="22" /></span>
-      <h2>{{ routine.name }}</h2>
-      <ul class="exercise-list"><li v-for="(exercise, index) in routine.exercises" :key="index">
-        <span>{{ exercise.name }}</span><small>{{ exercise.sets }} × {{ exercise.reps }}</small>
-      </li></ul>
+  <div v-if="store.routines.length" class="panel overview-panel">
+    <article v-for="routine in store.routines" :key="routine.id" class="record-row">
+      <div>
+        <h2 class="record-title"><span class="tile lavender"><ClipboardList :size="20" /></span>{{ routine.name }}</h2>
+        <ul class="exercise-list"><li v-for="(exercise, index) in routine.exercises" :key="index">
+          <span>{{ exercise.name }}</span><small>{{ exercise.sets }} × {{ exercise.reps }}</small>
+        </li></ul>
+      </div>
       <div class="row-actions">
         <RouterLink class="btn primary" :to="{ path: '/log/strength', query: { routine: routine.id } }"><Play :size="17" /> Start</RouterLink>
         <RouterLink class="btn secondary" :to="'/routines/' + routine.id + '/edit'" :aria-label="'Edit ' + routine.name">Edit</RouterLink>

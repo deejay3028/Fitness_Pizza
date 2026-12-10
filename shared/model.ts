@@ -10,7 +10,11 @@ export const intensities = ['easy', 'moderate', 'hard'] as const
 
 export const exerciseSchema = z.object({ name: label })
 export const setSchema = z.object({ weight, reps, rpe: z.number().min(1).max(10).optional() })
-const workoutBase = { date, name: label }
+const workoutBase = {
+  date,
+  name: label,
+  time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Enter a valid completion time').optional()
+}
 export const workoutSchema = z.discriminatedUnion('kind', [
   z.object({
     ...workoutBase, kind: z.literal('strength'),

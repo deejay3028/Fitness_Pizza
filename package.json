@@ -16,7 +16,8 @@
     "lint": "eslint .",
     "test": "vitest run",
     "coverage": "npm test -- --coverage",
-    "test:integration": "vitest run --config backend/vitest.integration.config.ts"
+    "test:integration": "vitest run --config backend/vitest.integration.config.ts",
+    "test:browser": "playwright test --config frontend/tests/browser/playwright.config.ts"
   },
   "dependencies": {
     "chart.js": "^4.4.9",
@@ -28,6 +29,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@types/node": "^22.15.0",
     "@types/pg": "^8.15.0",
     "@vitejs/plugin-vue": "^6.1.1",

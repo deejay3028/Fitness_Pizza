@@ -8,12 +8,13 @@ Prerequisites are Docker Engine or Docker Desktop with the Compose v2 plugin. Co
 
 ```sh
 docker compose up --build -d --wait
-docker compose exec backend npm run seed
 ```
 
-Open [http://localhost:8080](http://localhost:8080). The backend runs migrations before serving requests. Seed data includes two routines, six workouts, and three goals. Running the seed again preserves edits and avoids restoring deleted samples. Demo dates are relative to the week in which the seed first runs.
+Open [http://localhost:8080](http://localhost:8080). The backend runs migrations and loads two demo routines, six workouts, and three goals before serving requests. The seed runs once per database, so restarting preserves edits and deletions. Demo dates are relative to the first seed. Set `SEED_DEMO=false` in `.env` to start without sample data.
 
 Use `docker compose down` to stop the application and retain PostgreSQL data. The frontend port and bind address are configurable via `WEB_PORT` and `BIND_ADDRESS`.
+
+Docker Compose uses Pacific time for demo workout dates and times. Set `TZ` in `.env` to use a different time zone.
 
 ## Run for development
 
@@ -34,7 +35,16 @@ npm run build
 
 Set `TEST_DATABASE_URL` to a separate PostgreSQL database whose name ends in `_test` before running integration tests. The suite creates and drops its own uniquely named schema and resets test data between cases. The test role needs schema creation privileges in that database.
 
-The Vitest unit suite covers shared business logic, Vue interactions, and backend services. V8 coverage enforces 75% in statements, branches, functions, and lines across frontend, backend, and shared application source. View the HTML report at `coverage/index.html`. CI runs the checks and database tests, uploads coverage, and builds both Docker images. The production build writes the frontend to `dist/` and the API to `dist-api/`.
+The Playwright browser suite exercises cardio logging and history, routine-based workouts, and saved unit preferences through the real frontend, API, and database. Run it against a disposable Compose stack from Bash. The script removes that stack and its test volume when it finishes.
+
+```sh
+npx playwright install chromium
+export COMPOSE_PROJECT_NAME=fitness-pizza-smoke-browser WEB_PORT=18080 POSTGRES_PASSWORD=test-only
+docker compose build
+bash scripts/smoke-compose.sh --browser
+```
+
+The Vitest unit suite covers shared business logic, Vue interactions, and backend services. V8 coverage enforces 75% in statements, branches, functions, and lines across frontend, backend, and shared application source. View the HTML report at `coverage/index.html`. CI runs the unit, API, and browser suites, uploads coverage, and builds both Docker images. The production build writes the frontend to `dist/` and the API to `dist-api/`.
 
 ## Prototype features
 
@@ -47,7 +57,7 @@ The Vitest unit suite covers shared business logic, Vue interactions, and backen
 
 ## API
 
-Under `/api`, the `workouts`, `exercises`, `routines`, and `goals` services support list, create, get, full replacement with `PUT`, and delete. Use `GET` or `PUT /api/preferences/demo` for preferences. Derived data is available at `GET /api/cardio-metrics/:id`, `GET /api/routine-drafts/:id?date=YYYY-MM-DD`, and `GET /api/goal-progress?date=YYYY-MM-DD`. Dates use ISO calendar format. Nested record changes are transactional, and every service uses the fixed demo owner.
+Under `/api`, the `workouts`, `exercises`, `routines`, and `goals` services support list, create, get, full replacement with `PUT`, and delete. Use `GET` or `PUT /api/preferences/demo` for preferences. The frontend calculates pace and goal progress and prepares workout drafts from the saved data. Dates use ISO calendar format. Nested record changes are transactional, and every service uses the fixed demo owner.
 
 ## GitHub CI/CD
 
@@ -85,4 +95,4 @@ The deployment loads the images from the same workflow run, waits for PostgreSQL
 - If port 8080 is occupied, change `WEB_PORT` in `.env` and rerun Compose.
 - If the workspace reports an API error, check `docker compose ps` and `docker compose logs backend db`. Locally, confirm Vite's proxy target matches the API port.
 - Changing PostgreSQL credentials in `.env` does not update a role in an initialized volume. Update the PostgreSQL role separately or restore the original credentials.
-- For an empty dashboard after startup, run the seed command against the running backend. Review the seed output and confirm the database configuration matches that used by the API.
+- If an existing Codespace shows an empty dashboard, pull the latest changes and run `bash .devcontainer/start-demo.sh` to rebuild and restart the stack. For an intentionally unseeded Docker stack, use `docker compose exec backend npm run seed` to load the samples once. When running the API directly, set `SEED_DEMO=true` to enable startup seeding.

@@ -1,3 +1,4 @@
+// Creates the PostgreSQL connection pool, manages transactions, and applies pending SQL migrations.
 import { readdir, readFile } from 'node:fs/promises'
 import { Pool, type PoolClient } from 'pg'
 
@@ -23,6 +24,7 @@ export async function transaction<T>(pool: Pool, operation: (client: PoolClient)
 
 export async function migrate(pool: Pool, folder = new URL('../../../database/migrations/', import.meta.url)) {
   await transaction(pool, async client => {
+    // A server and a manual seed may start together. Let only one apply migrations at a time.
     await client.query('SELECT pg_advisory_xact_lock(420001)')
     await client.query('CREATE TABLE IF NOT EXISTS schema_migrations (name text PRIMARY KEY)')
     const applied = await client.query<{name: string}>('SELECT name FROM schema_migrations')

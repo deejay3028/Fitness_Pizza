@@ -1,3 +1,4 @@
+<!-- Lists goals with progress and status, and provides controls to edit or delete them. -->
 <script setup lang="ts">
 import { Plus, Target, Trash2 } from 'lucide-vue-next'
 import { ref } from 'vue'
@@ -27,16 +28,20 @@ async function remove(id: string, name: string) {
     <RouterLink class="btn primary" to="/goals/new"><Plus :size="18" /> New goal</RouterLink>
   </PageHeading>
   <p v-if="error" class="notice error" role="alert">{{ error }}</p>
-  <div v-if="store.progress.length" class="card-grid">
-    <article v-for="goal in store.progress" :key="goal.id" class="panel choice goal-card">
-      <span v-if="goal.percent === 100" class="tag complete">Complete</span>
-      <span v-else-if="goal.kind !== 'weekly' && goal.end < store.today" class="tag">Ended</span>
-      <span v-else-if="goal.kind === 'distance' && goal.start > store.today" class="tag">Upcoming</span>
-      <span v-else class="tag">In progress</span>
-      <GoalProgress :goal="goal" :preferences="store.preferences" />
-      <p v-if="goal.kind === 'weekly'">Workouts per week · Monday through Sunday</p>
-      <p v-else-if="goal.kind === 'distance'">{{ titleCase(goal.activity) }} · {{ formatDate(goal.start) }} – {{ formatDate(goal.end) }}</p>
-      <p v-else>{{ goal.exercise }} · By {{ formatDate(goal.end) }}</p>
+  <div v-if="store.progress.length" class="panel overview-panel">
+    <article v-for="goal in store.progress" :key="goal.id" class="record-row">
+      <div>
+        <GoalProgress :goal="goal" :preferences="store.preferences" />
+        <div class="record-meta">
+          <span v-if="goal.percent === 100" class="tag complete">Complete</span>
+          <span v-else-if="goal.kind !== 'weekly' && goal.end < store.today" class="tag">Ended</span>
+          <span v-else-if="goal.kind === 'distance' && goal.start > store.today" class="tag">Upcoming</span>
+          <span v-else class="tag">In progress</span>
+          <p v-if="goal.kind === 'weekly'">Workouts per week · Monday through Sunday</p>
+          <p v-else-if="goal.kind === 'distance'">{{ titleCase(goal.activity) }} · {{ formatDate(goal.start) }} – {{ formatDate(goal.end) }}</p>
+          <p v-else>{{ goal.exercise }} · By {{ formatDate(goal.end) }}</p>
+        </div>
+      </div>
       <div class="row-actions">
         <RouterLink class="btn secondary" :to="'/goals/' + goal.id + '/edit'" :aria-label="'Edit ' + goal.name">Edit</RouterLink>
         <button class="icon-btn danger-text" type="button" :disabled="pending === goal.id" :aria-label="'Delete ' + goal.name"

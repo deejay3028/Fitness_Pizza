@@ -1,3 +1,4 @@
+// Checks server and seed startup and cleanup using mocked dependencies.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { EventEmitter } from 'node:events'
 
@@ -30,6 +31,7 @@ vi.mock('../src/services.js', () => ({
 beforeEach(() => {
   vi.resetModules()
   vi.resetAllMocks()
+  vi.stubEnv('SEED_DEMO', undefined)
   vi.spyOn(console, 'log').mockImplementation(() => {})
   vi.spyOn(process, 'once').mockImplementation(() => process)
 })
@@ -48,10 +50,23 @@ describe('entrypoints', () => {
     await import('../src/server')
     expect(mocks.migrate).toHaveBeenCalledOnce()
     expect(mocks.listen).toHaveBeenCalledWith(3030, '127.0.0.1')
+    expect(mocks.writeWorkout).not.toHaveBeenCalled()
     const shutdown = vi.mocked(process.once).mock.calls.find(([signal]) => signal === 'SIGTERM')?.[1]
     await shutdown?.()
     expect(mocks.teardown).toHaveBeenCalledOnce()
     expect(mocks.end).toHaveBeenCalledOnce()
+  })
+
+  it('loads the enabled demo data before the API starts listening', async () => {
+    vi.stubEnv('SEED_DEMO', 'true')
+    mocks.query.mockResolvedValue({ rowCount: 1 })
+    mocks.listen.mockImplementation(function (this: EventEmitter) {
+      expect(mocks.writeWorkout).toHaveBeenCalledTimes(6)
+      expect(mocks.writeGoal).toHaveBeenCalledTimes(3)
+      setTimeout(() => this.emit('listening'), 0)
+    })
+    await import('../src/server')
+    expect(mocks.listen).toHaveBeenCalledOnce()
   })
 
   it('releases the pool if startup fails', async () => {

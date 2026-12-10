@@ -1,10 +1,12 @@
+<!-- Creates and edits weekly, distance, and lifting goals. Converts targets to stored units before validation and saving. -->
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { goalSchema, type Goal } from '../../../shared/model'
-import { fromDistance, fromWeight, toDistance, toWeight, weekDates } from '../../../shared/metrics'
+import { fromDistance, fromWeight, toDistance, weekDates } from '../../../shared/metrics'
 import { useFitness } from '../store'
 import { check, inputAmount, measurement, quantity } from '../forms'
+import { weightValue } from '../ui'
 import PageHeading from '../components/PageHeading.vue'
 
 const store = useFitness()
@@ -15,7 +17,7 @@ const record = store.goals.find(item => item.id === id)
 const kind = ref<Goal['kind']>(record?.kind ?? 'weekly')
 const name = ref(record?.name ?? '')
 const showDistance = (value: number) => toDistance(value, store.preferences.distance)
-const showWeight = (value: number) => toWeight(value, store.preferences.weight)
+const showWeight = (value: number) => weightValue(value, store.preferences.weight)
 const target = ref(record && inputAmount(record.kind === 'distance' ? showDistance(record.target) :
   record.kind === 'lift' ? showWeight(record.target) : record.target))
 const activity = ref<'running' | 'cycling'>(record?.kind === 'distance' ? record.activity : 'running')
@@ -31,6 +33,7 @@ async function save() {
   error.value = ''
   busy.value = true
   try {
+    // The previous target is only comparable when the goal type and its units match.
     const original = record?.kind === kind.value ? record.target : undefined
     const base = { name: name.value }
     let data: Goal
@@ -62,7 +65,7 @@ async function save() {
         <label>Goal type <select v-model="kind">
           <option value="weekly">Workouts per week</option><option value="distance">Run or cycle a distance</option><option value="lift">Reach a lifting weight</option>
         </select></label>
-        <label>Target ({{ unit }}) <input v-model.number="target" type="number" :min="kind === 'weekly' ? 1 : 0.000001" :step="kind === 'weekly' ? 1 : 'any'" required></label>
+        <label>Target ({{ unit }}) <input v-model.number="target" type="number" :min="kind === 'weekly' ? 1 : 0" :step="kind === 'weekly' ? 1 : 'any'" required></label>
         <label v-if="kind === 'distance'">Activity <select v-model="activity"><option value="running">Running</option><option value="cycling">Cycling</option></select></label>
         <label v-if="kind === 'lift'">Exercise <input v-model="exercise" required list="goal-exercises" maxlength="100">
           <datalist id="goal-exercises"><option v-for="item in store.exercises" :key="item.id" :value="item.name" /></datalist>

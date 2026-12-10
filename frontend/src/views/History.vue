@@ -1,3 +1,4 @@
+<!-- Displays recorded workouts in completion order and filters them by category and date range. -->
 <script setup lang="ts">
 import { CalendarDays, Plus } from 'lucide-vue-next'
 import { computed, ref } from 'vue'
@@ -11,6 +12,7 @@ const kind = ref('')
 const start = ref('')
 const end = ref('')
 const invalidRange = computed(() => !!start.value && !!end.value && start.value > end.value)
+// Filter the API's newest-first list without changing its completion order.
 const workouts = computed(() => filterWorkouts(store.workouts, kind.value, start.value, end.value))
 function reset() {
   kind.value = ''

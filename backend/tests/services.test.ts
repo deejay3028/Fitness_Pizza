@@ -1,3 +1,4 @@
+// Tests database helpers, HTTP handling, and service behavior with mocked queries.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { once } from 'node:events'
 import type { AddressInfo } from 'node:net'
@@ -76,8 +77,7 @@ describe('Node HTTP API', () => {
     const request = (path: string, options?: RequestInit) => fetch(base + path, options)
     const json = { 'Content-Type': 'application/json' }
     try {
-      for (const path of ['/workouts', '/routines', '/goals', '/exercises', '/preferences/demo',
-        '/routine-drafts/' + id, '/goal-progress?date=' + date, '/cardio-metrics/' + id]) {
+      for (const path of ['/workouts', '/routines', '/goals', '/exercises', '/preferences/demo']) {
         const response = await request('/api' + path)
         expect(response.status).toBe(200)
         await response.json()
@@ -150,24 +150,15 @@ describe('Application services', () => {
     await expect(api.exercises.remove(id)).rejects.toMatchObject({ code: 409 })
   })
 
-  it('computes draft, progress, and pace and restricts the preferences ID', async () => {
-    const { api, query } = setup()
+  it('stores routines, goals, and demo preferences', async () => {
+    const { api } = setup()
     await api.routines.create(routine)
-    expect(await api.routineDrafts.get(id, date)).toMatchObject({ ...strength, name: routine.name,
-      exercises: [{ name: 'Bench', sets: [{ weight: 40, reps: 8 }, { weight: 40, reps: 8 }] }] })
-    expect((await api.routineDrafts.get(id)).date).toMatch(/^\d{4}-\d{2}-\d{2}$/)
-    await expect(api.routineDrafts.get(id, 'bad')).rejects.toMatchObject({ code: 400 })
     await api.goals.create(weekly)
     await api.goals.update(id, { kind: 'lift', name: 'Lift', exercise: 'Bench', target: 100, end: date })
     await api.goals.update(id, { kind: 'distance', name: 'Run', activity: 'running', target: 10, start: date, end: date })
-    expect(await api.goalProgress.find(date)).toEqual([{ ...weekly, id, current: 1, percent: 50 }])
-    expect(await api.goalProgress.find()).toHaveLength(1)
-    expect(await api.cardioMetrics.get(id)).toEqual({ pace: '8:03 / mi' })
     await expect(api.preferences.get('another')).rejects.toMatchObject({ code: 404 })
     await expect(api.preferences.update('another', defaultPreferences)).rejects.toMatchObject({ code: 404 })
     expect(await api.preferences.update('demo', defaultPreferences)).toEqual(defaultPreferences)
     expect(await api.routines.remove(id)).toMatchObject(routine)
-    query.mockResolvedValue({ rows: [{ data: { ...strength, id } }] })
-    await expect(api.cardioMetrics.get(id)).rejects.toMatchObject({ code: 404 })
   })
 })

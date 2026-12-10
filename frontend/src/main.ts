@@ -1,3 +1,4 @@
+// Starts the Vue application and installs Pinia, routing, and the global stylesheet.
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import App from './App.vue'

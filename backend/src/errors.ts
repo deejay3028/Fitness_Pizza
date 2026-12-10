@@ -1,3 +1,4 @@
+// Defines API errors that carry an HTTP status and a corresponding error name.
 const names = {
   400: 'BadRequest',
   404: 'NotFound',

@@ -8,16 +8,21 @@ export function localDate(now = new Date()) {
 }
 
 export function weekDates(today: string) {
+  // Use UTC arithmetic for date-only values so daylight-saving transitions do not shift the week.
   const start = new Date(today + 'T12:00:00Z')
   start.setUTCDate(start.getUTCDate() - (start.getUTCDay() + 6) % 7)
   return Array.from({ length: 7 }, (_, index) =>
     new Date(start.getTime() + index * 86400000).toISOString().slice(0, 10))
 }
 
-export const toWeight = (value: number, unit: 'lb' | 'kg') => unit === 'lb' ? value / 0.45359237 : value
-export const fromWeight = (value: number, unit: 'lb' | 'kg') => unit === 'lb' ? value * 0.45359237 : value
-export const toDistance = (value: number, unit: 'mi' | 'km') => unit === 'mi' ? value / 1.609344 : value
-export const fromDistance = (value: number, unit: 'mi' | 'km') => unit === 'mi' ? value * 1.609344 : value
+// Persistent weights are in kilograms and distances are in kilometers.
+const kilogramsPerPound = 0.45359237
+const kilometersPerMile = 1.609344
+
+export const toWeight = (value: number, unit: 'lb' | 'kg') => unit === 'lb' ? value / kilogramsPerPound : value
+export const fromWeight = (value: number, unit: 'lb' | 'kg') => unit === 'lb' ? value * kilogramsPerPound : value
+export const toDistance = (value: number, unit: 'mi' | 'km') => unit === 'mi' ? value / kilometersPerMile : value
+export const fromDistance = (value: number, unit: 'mi' | 'km') => unit === 'mi' ? value * kilometersPerMile : value
 export const displayNumber = (value: number) => Number(value.toFixed(2)).toLocaleString()
 
 export function pace(minutes: number, km: number, unit: 'mi' | 'km', activity: string) {
@@ -63,7 +68,9 @@ export function goalProgress(goal: Goal, workouts: Workout[], today: string) {
       }
     }
   }
-  return { current, percent: current >= goal.target ? 100 : Math.min(99, Math.round(100 * current / goal.target)) }
+  // A rounded percentage must not mark a goal complete before it reaches the target.
+  const percent = current >= goal.target ? 100 : Math.min(99, Math.round(100 * current / goal.target))
+  return { current, percent }
 }
 
 export function fromRoutine(routine: Routine, date: string): Strength {

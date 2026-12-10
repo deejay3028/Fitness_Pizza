@@ -1,3 +1,4 @@
+<!-- Displays a tracked goal's progress bar, percentage, and current value against its target. -->
 <script setup lang="ts">
 import { Target } from 'lucide-vue-next'
 import type { Preferences, TrackedGoal } from '../../../shared/model'

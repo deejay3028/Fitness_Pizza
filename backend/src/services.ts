@@ -1,3 +1,4 @@
+// Validates API inputs and reads and writes fitness records and preferences in PostgreSQL.
 import { randomUUID } from 'node:crypto'
 import type { Pool, PoolClient } from 'pg'
 import type { ZodType } from 'zod'
@@ -5,14 +6,15 @@ import {
   exerciseSchema, goalSchema, preferencesSchema, routineSchema, workoutSchema,
   type Goal, type Preferences, type Routine, type Saved, type Workout
 } from '../../shared/model.js'
-import { fromRoutine, goalProgress, localDate, pace } from '../../shared/metrics.js'
 import { transaction } from './db.js'
 import { ApiError } from './errors.js'
 
+// The prototype serves one demo profile. Scope record queries to that owner.
 const owner = 'demo'
 type Queryable = Pool | PoolClient
 type Table = 'exercises' | 'workouts' | 'routines' | 'goals'
 type Input = { name: string }
+// The views assemble normalized rows into the nested records returned by the API.
 const tables = {
   exercises: "(SELECT user_id, id, jsonb_build_object('id', id, 'name', name) AS data FROM exercises) AS records",
   workouts: 'workout_records',
@@ -44,9 +46,11 @@ async function exerciseId(db: Queryable, name: string) {
 }
 
 export async function writeWorkout(db: Queryable, id: string, workout: Workout) {
+  // Callers wrap this replacement in a transaction. Clear old details before changing the workout kind.
   await db.query('DELETE FROM workout_exercises WHERE user_id=$1 AND workout_id=$2', [owner, id])
   await db.query('DELETE FROM cardio_activities WHERE user_id=$1 AND workout_id=$2', [owner, id])
-  await db.query('UPDATE workouts SET date=$3, kind=$4 WHERE user_id=$1 AND id=$2', [owner, id, workout.date, workout.kind])
+  await db.query('UPDATE workouts SET date=$3, kind=$4, completed_time=COALESCE($5, completed_time) WHERE user_id=$1 AND id=$2',
+    [owner, id, workout.date, workout.kind, workout.time])
   if (workout.kind === 'cardio') {
     await db.query(`INSERT INTO cardio_activities(user_id,workout_id,activity,distance,duration,intensity,notes)
       VALUES($1,$2,$3,$4,$5,$6,$7)`,
@@ -82,6 +86,8 @@ export async function writeGoal(db: Queryable, id: string, goal: Goal) {
     goal.kind === 'weekly' ? null : goal.end])
 }
 
+// Each record service shares the same owner-scoped CRUD flow. The optional writer
+// saves resource-specific details in the same transaction as the parent record.
 export class Records<T extends Input> {
   constructor(
     protected pool: Pool, private table: Table, private schema: ZodType<T>,
@@ -89,7 +95,7 @@ export class Records<T extends Input> {
   ) {}
 
   async find() {
-    const order = this.table === 'workouts' ? 'date DESC, id' : "lower(data->>'name'), id"
+    const order = this.table === 'workouts' ? 'date DESC, completed_time DESC NULLS LAST, id' : "lower(data->>'name'), id"
     const result = await this.pool.query<{data: Saved<T>}>(
       'SELECT data FROM ' + tables[this.table] + ' WHERE user_id=$1 ORDER BY ' + order, [owner])
     return result.rows.map(row => row.data)
@@ -177,33 +183,11 @@ export class PreferencesService {
 }
 
 export function services(pool: Pool) {
-  const workouts = new Records(pool, 'workouts', workoutSchema, writeWorkout)
-  const routines = new Records(pool, 'routines', routineSchema, writeRoutine)
-  const exercises = new Records(pool, 'exercises', exerciseSchema)
-  const preferences = new PreferencesService(pool)
-  const goals = new Records(pool, 'goals', goalSchema, writeGoal)
   return {
-    workouts, routines, exercises, preferences, goals,
-    routineDrafts: {
-      async get(id: string, requestedDate?: string) {
-        const date = validate(workoutSchema.options[0].shape.date, requestedDate ?? localDate())
-        return fromRoutine(await routines.get(id), date)
-      }
-    },
-    goalProgress: {
-      async find(requestedDate?: string) {
-        const date = validate(workoutSchema.options[0].shape.date, requestedDate ?? localDate())
-        const [targets, history] = await Promise.all([goals.find(), workouts.find()])
-        return targets.map(goal => ({ ...goal, ...goalProgress(goal, history, date) }))
-      }
-    },
-    cardioMetrics: {
-      async get(id: string) {
-        const workout = await workouts.get(id)
-        if (workout.kind !== 'cardio') throw new ApiError(404, 'Cardio workout not found')
-        const settings = await preferences.get(owner)
-        return { pace: pace(workout.duration, workout.distance, settings.distance, workout.activity) }
-      }
-    }
+    workouts: new Records(pool, 'workouts', workoutSchema, writeWorkout),
+    routines: new Records(pool, 'routines', routineSchema, writeRoutine),
+    goals: new Records(pool, 'goals', goalSchema, writeGoal),
+    exercises: new Records(pool, 'exercises', exerciseSchema),
+    preferences: new PreferencesService(pool)
   }
 }

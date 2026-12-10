@@ -1,3 +1,4 @@
+<!-- Summarizes the current training week with activity counts, a chart, active goals, and recent workouts. -->
 <script setup lang="ts">
 import { Activity, CalendarDays, Dumbbell, Plus, Route, Target } from 'lucide-vue-next'
 import { computed } from 'vue'
@@ -10,7 +11,7 @@ import WorkoutRows from '../components/WorkoutRows.vue'
 
 const store = useFitness()
 const stats = computed(() => weeklyStats(store.workouts, store.today))
-const cards = computed(() => [
+const metrics = computed(() => [
   { label: 'Workouts this week', value: stats.value.total, icon: Activity, color: 'lavender' },
   { label: 'Weekly cardio distance', value: displayNumber(toDistance(stats.value.distance, store.preferences.distance)),
     unit: store.preferences.distance, icon: Route, color: 'mint' },
@@ -33,26 +34,29 @@ const period = computed(() => formatDate(stats.value.days[0].date, { month: 'sho
     <RouterLink to="/log" class="btn primary"><Plus :size="19" /> Start a workout</RouterLink>
   </section>
 
-  <div class="stat-grid">
-    <article v-for="card in cards" :key="card.label" class="panel stat-card">
-      <div class="stat-top"><h2>{{ card.label }}</h2><span :class="['tile', card.color]"><component :is="card.icon" :size="20" /></span></div>
-      <p class="stat-value">{{ card.value }} <small v-if="card.unit">{{ card.unit }}</small></p>
-    </article>
-  </div>
+  <section class="panel overview-panel">
+    <div class="panel-heading">
+      <h2>Weekly activity</h2><span class="period"><CalendarDays :size="15" />{{ period }}</span>
+    </div>
+    <dl class="stat-grid">
+      <div v-for="metric in metrics" :key="metric.label" class="stat">
+        <dt class="stat-label"><span :class="['tile', metric.color]" aria-hidden="true"><component :is="metric.icon" :size="19" /></span>{{ metric.label }}</dt>
+        <dd class="stat-value">{{ metric.value }} <small v-if="metric.unit">{{ metric.unit }}</small></dd>
+      </div>
+    </dl>
+    <WeeklyChart :days="stats.days" />
+  </section>
 
   <div class="overview-grid">
-    <section class="panel overview-panel"><div class="panel-heading"><div><h2>Weekly activity</h2><p>Workout sessions by day</p></div><span class="period"><CalendarDays :size="15" />{{ period }}</span></div>
-      <WeeklyChart :days="stats.days" />
+    <section class="panel overview-panel">
+      <div class="panel-heading"><h2>Recent workouts</h2><RouterLink class="text-link" to="/history">View history</RouterLink></div>
+      <WorkoutRows v-if="recent.length" :workouts="recent" :preferences="store.preferences" />
+      <div v-else class="empty compact"><Dumbbell :size="24" /><p>Your workouts will appear here after you log them.</p><RouterLink class="text-link" to="/log">Log a workout</RouterLink></div>
     </section>
-    <section class="panel overview-panel"><div class="panel-heading"><div><h2>Active goals</h2><p>Progress toward your targets</p></div><RouterLink class="text-link" to="/goals">View goals</RouterLink></div>
+    <section class="panel overview-panel">
+      <div class="panel-heading"><h2>Active goals</h2><RouterLink class="text-link" to="/goals">View goals</RouterLink></div>
       <GoalProgress v-for="goal in active" :key="goal.id" :goal="goal" :preferences="store.preferences" />
       <div v-if="!active.length" class="empty compact"><Target :size="24" /><p>No active goals.</p><RouterLink class="text-link" to="/goals/new">Set a goal</RouterLink></div>
     </section>
   </div>
-
-  <section class="panel overview-panel">
-    <div class="panel-heading"><div><h2>Recent workouts</h2><p>Your latest recorded sessions</p></div><RouterLink class="text-link" to="/history">View history</RouterLink></div>
-    <WorkoutRows v-if="recent.length" :workouts="recent" :preferences="store.preferences" />
-    <div v-else class="empty compact"><Dumbbell :size="24" /><p>Your workouts will appear here after you log them.</p><RouterLink class="text-link" to="/log">Log a workout</RouterLink></div>
-  </section>
 </template>

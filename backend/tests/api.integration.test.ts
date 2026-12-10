@@ -1,3 +1,4 @@
+// Tests HTTP workflows and data persistence against an isolated PostgreSQL schema.
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import type { AddressInfo } from 'node:net'
@@ -5,6 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Pool } from 'pg'
 import { createApp } from '../src/app'
 import { migrate, sourceMigrations } from '../src/db'
+import { seedDemo } from '../src/demo-data'
 import { fromRoutine, weekDates } from '../../shared/metrics'
 import type { Cardio, Routine, Strength } from '../../shared/model'
 
@@ -68,16 +70,33 @@ describe('REST API and PostgreSQL', () => {
     expect(result.rows).toEqual([{ position: 0, weight: 55, reps: 8 }, { position: 1, weight: 57.5, reps: 6 }])
   })
 
-  it('persists cardio data and returns average pace in the saved distance unit', async () => {
+  it('sorts workouts newest first by completion date and time', async () => {
+    const morning = await api('workouts', 'POST', { ...cardio, time: '08:00' })
+    const legacy = await api('workouts', 'POST', strength)
+    const evening = await api('workouts', 'POST', { ...strength, time: '18:30' })
+    const yesterday = await api('workouts', 'POST', { ...strength, date: '2026-12-07', time: '23:00' })
+    expect(await api('workouts')).toEqual([evening, morning, legacy, yesterday])
+    expect(evening.time).toBe('18:30')
+    expect(legacy).not.toHaveProperty('time')
+    expect(await api('workouts/' + evening.id, 'PUT', strength)).toMatchObject({ time: '18:30' })
+    await api('workouts', 'POST', { ...strength, time: '25:00' }, 400)
+  })
+
+  it('seeds every workout at or before the current time early on Monday', async () => {
+    await seedDemo(pool, new Date(2026, 11, 7, 0, 5))
+    const workouts: { date: string; time: string }[] = await api('workouts')
+    expect(workouts).toHaveLength(6)
+    expect(workouts.every(({ date, time }) => time && date + 'T' + time <= '2026-12-07T00:05')).toBe(true)
+    expect(workouts).toContainEqual(expect.objectContaining({ date: '2026-12-07', time: '00:05' }))
+  })
+
+  it('persists cardio data and unit preferences', async () => {
     const settings = { name: 'Runner', distance: 'km', weight: 'kg' }
     await api('preferences/demo', 'PUT', settings)
     expect(await api('preferences/demo')).toEqual(settings)
     const created = await api('workouts', 'POST', cardio)
     expect(await api('workouts/' + created.id)).toEqual(created)
     expect(created).toMatchObject(cardio)
-    expect(await api('cardio-metrics/' + created.id)).toEqual({ pace: '5:00 / km' })
-    const result = await pool.query('SELECT distance,duration FROM cardio_activities WHERE workout_id=$1', [created.id])
-    expect(result.rows).toEqual([{ distance: 5, duration: 25 }])
   })
 
   it('loads a saved routine into a draft and persists the modified session independently', async () => {
@@ -85,8 +104,8 @@ describe('REST API and PostgreSQL', () => {
       { name: 'Squat', sets: 2, reps: 8, weight: 60 }, { name: 'Push-up', sets: 1, reps: 12 }
     ] }
     const saved = await api('routines', 'POST', routine)
-    const draft = await api('routine-drafts/' + saved.id + '?date=' + strength.date)
-    expect(draft).toEqual(fromRoutine(routine, strength.date))
+    const persistedRoutine = await api('routines/' + saved.id)
+    const draft = fromRoutine(persistedRoutine, strength.date)
     draft.exercises[0].sets[0].weight = 62
     const workout = await api('workouts', 'POST', draft)
     expect(await api('workouts/' + workout.id)).toMatchObject(draft)
@@ -99,38 +118,32 @@ describe('REST API and PostgreSQL', () => {
     expect(await api('workouts')).toHaveLength(1)
   })
 
-  it('recalculates weekly, distance, and lifting goal progress from logged workouts', async () => {
+  it('saves goal types and replaces type-specific fields when a goal changes', async () => {
     const [start, , , , , , end] = weekDates(strength.date)
-    const weekly = await api('goals', 'POST', { kind: 'weekly', name: 'Two workouts', target: 2 })
-    const distance = await api('goals', 'POST', { kind: 'distance', name: 'Run 10 km', target: 10, activity: 'running', start, end })
-    const lift = await api('goals', 'POST', { kind: 'lift', name: 'Bench 100 kg', exercise: 'Bench Press', target: 100, end })
-    const query = 'goal-progress?date=' + strength.date
-    expect(await api(query)).toEqual(expect.arrayContaining([expect.objectContaining({ id: weekly.id, current: 0, percent: 0 })]))
-    await api('workouts', 'POST', cardio)
-    await api('workouts', 'POST', strength)
-    expect(await api(query)).toEqual(expect.arrayContaining([
-      expect.objectContaining({ id: weekly.id, current: 2, percent: 100 }),
-      expect.objectContaining({ id: distance.id, current: 5, percent: 50 }),
-      expect.objectContaining({ id: lift.id, current: 57.5, percent: 58 })
-    ]))
-    await api('goals/' + distance.id, 'PUT', { kind: 'weekly', name: 'Four workouts', target: 4 })
-    await api('goals/' + lift.id, 'DELETE')
-    expect(await api(query)).toEqual(expect.arrayContaining([expect.objectContaining({ id: distance.id, percent: 50 })]))
-    expect(await api('goals')).toHaveLength(2)
+    const distance = { kind: 'distance', name: 'Run 10 km', target: 10, activity: 'running', start, end }
+    const saved = await api('goals', 'POST', distance)
+    const path = 'goals/' + saved.id
+    expect(await api(path)).toEqual({ ...distance, id: saved.id })
+
+    const lift = { kind: 'lift', name: 'Bench 100 kg', exercise: 'Bench Press', target: 100, end }
+    await api(path, 'PUT', lift)
+    expect(await api(path)).toEqual({ ...lift, id: saved.id })
+
+    const weekly = { kind: 'weekly', name: 'Four workouts', target: 4 }
+    await api(path, 'PUT', weekly)
+    expect(await api('goals')).toEqual([{ ...weekly, id: saved.id }])
+    await api(path, 'DELETE')
+    expect(await api('goals')).toEqual([])
   })
 
-  it('replaces workout details on update and recalculates goal progress on deletion', async () => {
-    const start = weekDates(strength.date)[0]
-    const goal = await api('goals', 'POST', { kind: 'distance', name: 'Run 10 km', target: 10, activity: 'running', start, end: strength.date })
+  it('replaces workout details on update and removes the workout on deletion', async () => {
     const created = await api('workouts', 'POST', strength)
-    await api('workouts/' + created.id, 'PUT', cardio)
+    const path = 'workouts/' + created.id
+    await api(path, 'PUT', cardio)
     expect((await pool.query('SELECT count(*)::int AS count FROM workout_sets')).rows[0].count).toBe(0)
-    expect(await api('workouts/' + created.id)).toMatchObject(cardio)
-    const progress = 'goal-progress?date=' + strength.date
-    expect(await api(progress)).toEqual([expect.objectContaining({ id: goal.id, current: 5, percent: 50 })])
-    await api('workouts/' + created.id, 'DELETE')
-    expect(await api('workouts/' + created.id, 'GET', undefined, 404)).toMatchObject({ name: 'NotFound' })
-    expect(await api(progress)).toEqual([expect.objectContaining({ current: 0, percent: 0 })])
+    expect(await api(path)).toMatchObject(cardio)
+    await api(path, 'DELETE')
+    expect(await api(path, 'GET', undefined, 404)).toMatchObject({ name: 'NotFound' })
   })
 
   it('rejects invalid input without persisting partial sessions or exercises', async () => {
@@ -142,22 +155,15 @@ describe('REST API and PostgreSQL', () => {
 
   it('preserves the original session when PostgreSQL rejects a replacement after its old details are removed', async () => {
     const created = await api('workouts', 'POST', strength)
-    await pool.query(`
-      CREATE FUNCTION reject_test_insert() RETURNS trigger LANGUAGE plpgsql AS $$
-      BEGIN
-        RAISE EXCEPTION 'Forced write failure for transaction test';
-      END;
-      $$;
-      CREATE TRIGGER reject_test_insert BEFORE INSERT ON cardio_activities
-      FOR EACH ROW EXECUTE FUNCTION reject_test_insert();
-    `)
+    // Force a database-side failure after validation accepts the replacement.
+    await pool.query('ALTER TABLE cardio_activities ADD CONSTRAINT test_short_distance CHECK (distance < 5)')
     try {
       await api('workouts/' + created.id, 'PUT', cardio, 500)
       expect(await api('workouts/' + created.id)).toEqual(created)
       expect((await pool.query('SELECT count(*)::int AS count FROM workout_sets')).rows[0].count).toBe(2)
       expect((await pool.query('SELECT count(*)::int AS count FROM cardio_activities')).rows[0].count).toBe(0)
     } finally {
-      await pool.query('DROP TRIGGER reject_test_insert ON cardio_activities; DROP FUNCTION reject_test_insert()')
+      await pool.query('ALTER TABLE cardio_activities DROP CONSTRAINT test_short_distance')
     }
   })
 

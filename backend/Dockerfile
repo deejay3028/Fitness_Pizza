@@ -1,3 +1,4 @@
+# Compiles the TypeScript API and packages its runtime dependencies and migrations.
 FROM node:22-bookworm-slim AS build
 WORKDIR /app
 COPY package*.json ./

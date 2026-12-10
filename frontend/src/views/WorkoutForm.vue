@@ -1,12 +1,13 @@
+<!-- Creates or edits strength and cardio workouts, loads routine drafts, and validates entries before saving. -->
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Dumbbell, Plus, Trash2 } from 'lucide-vue-next'
 import { activities, intensities, workoutSchema, type Cardio, type Strength, type Workout } from '../../../shared/model'
-import { displayNumber, fromDistance, fromRoutine, fromWeight, pace, toDistance, toWeight } from '../../../shared/metrics'
+import { fromDistance, fromRoutine, fromWeight, pace, toDistance } from '../../../shared/metrics'
 import { useFitness } from '../store'
 import { check, inputAmount, measurement, quantity } from '../forms'
-import { formatDate, titleCase } from '../ui'
+import { formatDate, formatWeight, titleCase, weightValue } from '../ui'
 import PageHeading from '../components/PageHeading.vue'
 
 const store = useFitness()
@@ -21,6 +22,9 @@ const weightUnit = store.preferences.weight
 const distanceUnit = store.preferences.distance
 const name = ref(record?.name ?? '')
 const date = ref(record?.date ?? store.today)
+const now = new Date()
+const currentTime = [now.getHours(), now.getMinutes()].map(value => String(value).padStart(2, '0')).join(':')
+const time = ref(id ? record?.time ?? '' : currentTime)
 const activity = ref<Cardio['activity']>(initial?.activity ?? 'running')
 const distance = ref<number | undefined>(initial && inputAmount(toDistance(initial.distance, distanceUnit)))
 const duration = ref<number | undefined>(initial?.duration)
@@ -31,9 +35,18 @@ const busy = ref(false)
 const error = ref('')
 let key = 0
 
+// Build editable drafts from saved workouts or routines. Stable keys keep the
+// inputs attached to the correct set as exercises and sets are removed.
 function makeSet(set: Strength['exercises'][number]['sets'][number] = { weight: 0, reps: 8 }) {
-  return { key: ++key, weight: inputAmount(toWeight(set.weight, weightUnit)), original: set.weight, reps: set.reps, rpe: set.rpe }
+  return {
+    key: ++key,
+    weight: inputAmount(weightValue(set.weight, weightUnit)),
+    original: set.weight,
+    reps: set.reps,
+    rpe: set.rpe
+  }
 }
+
 function makeExercise(exercise: Strength['exercises'][number] = { name: '', sets: [{ weight: 0, reps: 8 }] }) {
   return { key: ++key, name: exercise.name, sets: exercise.sets.map(makeSet) }
 }
@@ -44,6 +57,8 @@ if (!id && startingRoutine) {
   routineId.value = startingRoutine
   loadRoutine()
 }
+
+// Copy the routine into a workout draft so edits stay with this session.
 function loadRoutine() {
   const routine = store.routines.find(item => item.id === routineId.value)
   if (!routine) return
@@ -59,6 +74,7 @@ watch(activity, (next, previous) => {
   if (!name.value || name.value === titleCase(previous)) name.value = titleCase(next)
 })
 
+// History arrives newest first, so the first eligible match gives the set reference.
 function previous(exerciseName: string) {
   const requested = exerciseName.trim().toLowerCase()
   if (!requested) return
@@ -67,7 +83,7 @@ function previous(exerciseName: string) {
     const exercise = workout.exercises.find(item => item.name.toLowerCase() === requested)
     if (exercise) return {
       date: formatDate(workout.date),
-      sets: exercise.sets.map(set => set.reps + ' × ' + displayNumber(toWeight(set.weight, weightUnit)) + ' ' + weightUnit).join(', ')
+      sets: exercise.sets.map(set => set.reps + ' × ' + formatWeight(set.weight, weightUnit) + ' ' + weightUnit).join(', ')
     }
   }
 }
@@ -77,14 +93,29 @@ async function save() {
   error.value = ''
   try {
     const form: Workout = cardioMode ? {
-      kind: 'cardio', name: name.value || titleCase(activity.value), date: date.value, activity: activity.value,
-      distance: canonicalDistance.value, duration: quantity(duration.value), intensity: intensity.value, notes: notes.value
+      kind: 'cardio',
+      name: name.value || titleCase(activity.value),
+      date: date.value,
+      time: time.value || undefined,
+      activity: activity.value,
+      distance: canonicalDistance.value,
+      duration: quantity(duration.value),
+      intensity: intensity.value,
+      notes: notes.value
     } : {
-      kind: 'strength', name: name.value || 'Strength Workout', date: date.value,
+      kind: 'strength',
+      name: name.value || 'Strength Workout',
+      date: date.value,
+      time: time.value || undefined,
       exercises: exercises.value.map(exercise => ({
         name: exercise.name,
         sets: exercise.sets.map(set => ({
-          weight: measurement(set.weight, set.original, value => toWeight(value, weightUnit), value => fromWeight(value, weightUnit)),
+          weight: measurement(
+            set.weight,
+            set.original,
+            value => weightValue(value, weightUnit),
+            value => fromWeight(value, weightUnit)
+          ),
           reps: quantity(set.reps),
           rpe: set.rpe === undefined || (set.rpe as unknown) === '' ? undefined : quantity(set.rpe)
         }))
@@ -110,6 +141,7 @@ async function save() {
       <div class="fields">
         <label>Workout name <input v-model="name" maxlength="100" :placeholder="cardioMode ? titleCase(activity) : 'Strength Workout'"></label>
         <label>Workout date <input v-model="date" type="date" required></label>
+        <label>Completion time <input v-model="time" type="time" :required="!id || Boolean(record?.time)"></label>
         <label v-if="!cardioMode && !id && store.routines.length">Load a routine
           <select v-model="routineId" @change="loadRoutine">
             <option value="">Select a saved routine</option>

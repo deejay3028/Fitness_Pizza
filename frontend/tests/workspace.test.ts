@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+// Tests Vue workflows with a mocked API and exercises the request and form helpers.
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -80,6 +81,10 @@ async function open(path: string) {
   await router.push(path)
   await router.isReady()
   wrapper = mount(App, { attachTo: document.body, global: { plugins: [createPinia(), router] } })
+  // jsdom does not implement the native modal dialog methods.
+  const dialog = wrapper.get<HTMLDialogElement>('dialog.celebration-dialog').element
+  dialog.showModal = () => dialog.setAttribute('open', '')
+  dialog.close = () => dialog.removeAttribute('open')
   await flushPromises()
 }
 async function navigate(path: string) {
@@ -145,7 +150,7 @@ describe('Fitness Pizza views', () => {
     expect(wrapper.text()).not.toContain('Record deleted')
     await navigate('/history/s')
     expect(wrapper.text()).toContain('Bench Press')
-    expect(wrapper.text()).toContain('121.25')
+    expect(wrapper.get('tbody tr td').text()).toBe('121')
     await navigate('/history/missing')
     expect(wrapper.text()).toContain('Workout not found')
   })
@@ -154,6 +159,8 @@ describe('Fitness Pizza views', () => {
     await open('/log/strength?routine=r')
     expect(field('Workout name').element).toHaveProperty('value', routine.name)
     expect(wrapper.text()).toContain('Previous session')
+    expect(field('Weight', 0).element).toHaveProperty('value', '121')
+    expect(wrapper.text()).toContain('121 lb')
     await button('Add set').trigger('click')
     await wrapper.get('[aria-label="Remove set 3"]').trigger('click')
     await button('Add exercise').trigger('click')
@@ -174,12 +181,15 @@ describe('Fitness Pizza views', () => {
     await field('Workout name').setValue('Updated Strength')
     await submit()
     expect(wrapper.text()).toContain('Updated Strength')
+    expect((records.workouts.find(record => record.id === 's') as Strength).exercises).toEqual(strength.exercises)
     await navigate('/history/missing/edit')
     expect(wrapper.text()).toContain('Workout not found')
   })
 
   it('calculates cardio pace, persists canonical units, and edits a saved activity', async () => {
     await open('/log/cardio')
+    const dialog = wrapper.get<HTMLDialogElement>('dialog.celebration-dialog')
+    await field('Completion time').setValue('18:30')
     expect(field('Average pace').attributes('readonly')).toBeDefined()
     await field('Activity type').setValue('cycling')
     await field('Distance').setValue('10')
@@ -189,12 +199,61 @@ describe('Fitness Pizza views', () => {
     await field('Notes').setValue('Hills')
     await submit()
     expect(records.workouts[0]).toMatchObject({
-      name: 'Cycling', kind: 'cardio', activity: 'cycling', distance: 16.09344, duration: 45, intensity: 'hard', notes: 'Hills'
+      name: 'Cycling', kind: 'cardio', activity: 'cycling', time: '18:30', distance: 16.09344, duration: 45, intensity: 'hard', notes: 'Hills'
     })
+    expect(wrapper.text()).toContain('Goal complete!')
+    expect(dialog.attributes('open')).toBeDefined()
+    const toast = dialog.get('[role="status"]')
+    expect(toast.text()).toContain('Three sessions')
+    expect(toast.text()).toContain('3 workouts completed this week.')
+    expect(toast.findAll('.celebration-confetti span')).toHaveLength(20)
+    expect(wrapper.find('.notice.success').exists()).toBe(false)
+    await wrapper.get('[aria-label="Dismiss goal celebration"]').trigger('click')
+    expect(dialog.attributes('open')).toBeUndefined()
+    await navigate('/history')
+    expect(wrapper.text()).toContain('6:30 PM')
+    expect(wrapper.text()).toContain('Time not recorded')
     await navigate('/history/c/edit')
     await field('Duration').setValue('35')
     await submit()
     expect(records.workouts.find(record => record.id === 'c')).toMatchObject({ duration: 35, distance: cardio.distance })
+    expect(wrapper.find('.celebration').exists()).toBe(false)
+  })
+
+  it('shows the previous and new goal progress after logging a workout', async () => {
+    records.goals[0].target = 4
+    await open('/log/cardio')
+    await field('Activity type').setValue('cycling')
+    await field('Distance').setValue('2')
+    await field('Duration').setValue('10')
+    await submit()
+
+    const dialog = wrapper.get('dialog[open]')
+    expect(dialog.text()).toContain('Goal progress')
+    expect(dialog.text()).toContain('50% → 75%')
+    expect(dialog.get('[role="progressbar"]').attributes('aria-valuenow')).toBe('75')
+    expect(dialog.find('.celebration-confetti').exists()).toBe(false)
+    await dialog.trigger('cancel')
+    expect(wrapper.find('dialog[open]').exists()).toBe(false)
+  })
+
+  it('shows completion and progress separately when one workout triggers both', async () => {
+    await open('/log/cardio')
+    await field('Activity type').setValue('running')
+    await field('Distance').setValue('1')
+    await field('Duration').setValue('10')
+    await submit()
+
+    const dialog = wrapper.get('dialog[open]')
+    expect(dialog.text()).toContain('Three sessions')
+    expect(dialog.text()).not.toContain('Running goal')
+    await dialog.get('[aria-label="Dismiss goal celebration"]').trigger('click')
+
+    expect(dialog.text()).toContain('Goal progress')
+    expect(dialog.get('[role="progressbar"]').attributes('aria-label')).toBe('Running goal')
+    expect(dialog.find('.celebration-confetti').exists()).toBe(false)
+    await dialog.get('[aria-label="Dismiss goal progress"]').trigger('click')
+    expect(wrapper.find('dialog[open]').exists()).toBe(false)
   })
 
   it('creates, reorders, edits, and deletes routines', async () => {

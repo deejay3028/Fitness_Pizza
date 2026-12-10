@@ -1,3 +1,4 @@
+<!-- Lets users choose whether to log a strength or cardio workout. -->
 <script setup lang="ts">
 import { Activity, Dumbbell, Trophy } from 'lucide-vue-next'
 import PageHeading from '../components/PageHeading.vue'

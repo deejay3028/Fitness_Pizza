@@ -2,6 +2,7 @@ node_modules/
 dist/
 dist-api/
 coverage/
+test-results/
 .tools/
 .env
 .env.*

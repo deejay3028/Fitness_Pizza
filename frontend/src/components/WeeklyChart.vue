@@ -1,3 +1,4 @@
+<!-- Draws weekly strength and cardio counts with Chart.js and provides the same data in a table. -->
 <script setup lang="ts">
 import { Chart, BarController, BarElement, CategoryScale, LinearScale, Tooltip } from 'chart.js'
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -15,6 +16,7 @@ function datasets() {
   ]
 }
 
+// Chart.js owns the canvas. Release the current chart before drawing new data.
 function render() {
   chart?.destroy()
   if (!canvas.value) return

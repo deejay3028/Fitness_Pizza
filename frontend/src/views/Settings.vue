@@ -1,3 +1,4 @@
+<!-- Edits the demo profile name and preferred units for weight and distance. -->
 <script setup lang="ts">
 import { ref } from 'vue'
 import { Watch } from 'lucide-vue-next'

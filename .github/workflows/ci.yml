@@ -40,15 +40,16 @@ jobs:
       - run: npm run test:integration
         env:
           TEST_DATABASE_URL: postgres://fitness_test:ci-only@localhost:5432/fitness_pizza_test
-      - run: npm run build
-      - name: Build and smoke test container images
+      - name: Install Chromium for browser integration tests
+        run: npx playwright install --with-deps --only-shell chromium
+      - name: Build and test the full Compose stack
         env:
           COMPOSE_PROJECT_NAME: fitness-pizza-smoke
           POSTGRES_PASSWORD: ci-only
           WEB_PORT: 18080
         run: |
           docker compose build
-          bash scripts/smoke-compose.sh
+          bash scripts/smoke-compose.sh --browser
       - name: Package verified images
         if: github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
         shell: bash

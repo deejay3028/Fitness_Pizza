@@ -1,3 +1,4 @@
+// Configures the Node-targeted TypeScript build for backend and shared sources.
 {
   "extends": "../tsconfig.json",
   "compilerOptions": {

@@ -24,6 +24,8 @@ services:
       PGUSER: ${POSTGRES_USER:-fitness}
       PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       PGDATABASE: ${POSTGRES_DB:-fitness_pizza}
+      SEED_DEMO: "${SEED_DEMO:-true}"
+      TZ: "${TZ:-America/Los_Angeles}"
     depends_on:
       db:
         condition: service_healthy

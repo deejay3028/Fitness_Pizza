@@ -1,3 +1,4 @@
+// Validates form data, parses numeric inputs, and converts displayed measurements while preserving stored precision.
 import { type ZodType } from 'zod'
 
 export function check<T>(schema: ZodType<T>, value: unknown) {
@@ -13,9 +14,16 @@ export function quantity(value: unknown) {
   return typeof value === 'number' ? value : NaN
 }
 
-export function measurement(value: unknown, original: number | undefined, show: (amount: number) => number, store: (amount: number) => number) {
+// Keep the stored precision when the user submits the displayed, rounded value unchanged.
+export function measurement(
+  value: unknown,
+  original: number | undefined,
+  toDisplayUnit: (amount: number) => number,
+  toStorageUnit: (amount: number) => number
+) {
   const amount = quantity(value)
-  return original !== undefined && amount === inputAmount(show(original)) ? original : store(amount)
+  if (original !== undefined && amount === inputAmount(toDisplayUnit(original))) return original
+  return toStorageUnit(amount)
 }
 
 export const inputAmount = (value: number) => Number(value.toFixed(6))

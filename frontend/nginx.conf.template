@@ -1,3 +1,4 @@
+# Serves the Vue bundle, proxies API requests, and routes browser navigation back to the app.
 server {
   listen 80;
   server_name _;

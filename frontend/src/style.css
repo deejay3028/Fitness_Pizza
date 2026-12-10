@@ -1,3 +1,4 @@
+/* Defines the workspace layout, shared controls, responsive views, and goal notification animations. */
 :root {
   font-family: Inter, "Segoe UI", system-ui, sans-serif;
   color: #19213c;
@@ -72,12 +73,13 @@ svg { flex-shrink: 0; vertical-align: middle; }
 .text-link:hover { text-decoration: underline; }
 .back-link { display: inline-block; margin-bottom: 15px; }
 .panel { background: var(--paper); border-radius: var(--radius); border: 1px solid var(--border); box-shadow: var(--shadow); min-width: 0; }
-.stat-grid, .card-grid { display: grid; gap: var(--panel-gap); }
-.stat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.card-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); }
-.stat-card { padding: var(--panel-padding); }
-.stat-top { display: flex; gap: 10px; align-items: center; justify-content: space-between; }
-.stat-top h2 { font-size: .94rem; font-weight: 650; }
+.stat-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0 0 18px; padding-block: 14px; border-block-start: 1px solid var(--border); border-block-end: 3px solid #a4aae1; }
+.card-grid { display: grid; gap: var(--panel-gap); grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); }
+.stat { padding-inline: var(--panel-padding); }
+.stat:first-child { padding-inline-start: 0; }
+.stat + .stat { border-inline-start: 1px solid var(--border); }
+.stat-label { display: flex; gap: 10px; align-items: center; margin: 0; color: var(--muted); font-size: .94rem; font-weight: 650; }
+.stat-label .tile { width: 34px; height: 34px; }
 .tile { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; flex: 0 0 auto; }
 .lavender { background: #edebff; color: #4c43c5; }
 .mint { background: #e4f5f0; color: #08735c; }
@@ -107,6 +109,7 @@ progress::-webkit-progress-value { background: var(--blue); border-radius: 10px;
 progress::-moz-progress-bar { background: var(--blue); border-radius: 10px; }
 .workout-row { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(95px, .65fr) auto; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--border); font-size: .9rem; }
 .workout-row > span, .workout-row time { color: var(--muted); }
+.workout-row time small { display: block; margin-top: 2px; }
 .workout-name { display: flex; align-items: center; min-width: 0; gap: 9px; }
 .workout-name strong { overflow-wrap: anywhere; }
 .workout-name small { display: block; color: var(--muted); margin-top: 2px; }
@@ -117,9 +120,14 @@ progress::-moz-progress-bar { background: var(--blue); border-radius: 10px; }
 .choice > .btn, .choice > .row-actions { margin-top: auto; }
 .tag { background: #fff3c6; color: #6d4c12; border-radius: 8px; padding: 5px 8px; font-size: .85rem; font-weight: 680; }
 .tag.complete { background: #def7ea; color: #116448; }
-.goal-card .goal-progress, .choice .exercise-list { width: 100%; }
-.exercise-list { list-style: none; padding: 0; margin: 0 0 4px; }
-.exercise-list li { display: flex; justify-content: space-between; gap: 7px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+.record-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px var(--panel-gap); padding-block: 15px; }
+.record-row:first-child { padding-top: 0; }
+.record-row:last-child { padding-bottom: 0; }
+.record-row + .record-row { border-top: 1px solid var(--border); }
+.record-title, .record-meta { display: flex; gap: 10px; align-items: center; }
+.record-meta { flex-wrap: wrap; margin-top: 8px; color: var(--muted); font-size: .9rem; }
+.exercise-list { display: flex; flex-wrap: wrap; gap: 6px 16px; list-style: none; padding: 0; margin: 8px 0 0; }
+.exercise-list li { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 5px; overflow-wrap: anywhere; }
 .exercise-list small { color: var(--muted); white-space: nowrap; }
 .row-actions { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
 .form-stack { display: grid; gap: var(--panel-gap); }
@@ -146,6 +154,56 @@ textarea { resize: vertical; }
 .notice { margin-bottom: 12px; display: flex; justify-content: space-between; gap: 12px; align-items: center; }
 .notice.error { background: #fff0f0; color: #9d2338; }
 .notice.success { background: #e9f7ec; color: #135d3a; }
+/* Goal notifications share the modal layout, with motion for confetti and progress. */
+.celebration-dialog {
+  position: fixed; inset: 0; margin: auto; width: min(400px, calc(100% - 32px));
+  height: fit-content; padding: 0; border: 0; background: transparent; overflow: visible;
+}
+.celebration-dialog::backdrop { background: #15132c55; backdrop-filter: blur(5px); }
+.celebration {
+  position: relative; display: flex; align-items: flex-start; gap: 12px; padding: 14px;
+  border: 1px solid #e7c966; border-radius: 14px; background: #fffdf5; color: #5c3f12;
+  box-shadow: 0 12px 32px #20170933; pointer-events: auto;
+  animation: celebration-appear 240ms ease-out both;
+}
+.celebration-icon {
+  flex: none; display: grid; place-items: center; width: 40px; height: 40px;
+  border-radius: 10px; background: #ffeab0; color: #845400;
+}
+.celebration-copy { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.celebration-goals { display: grid; gap: 10px; list-style: none; margin: 8px 0 0; padding: 0; }
+.celebration-copy p { margin: 3px 0 0; }
+.goal-update-track { margin-top: 5px; height: 9px; border-radius: 999px; overflow: hidden; background: #eddfba; }
+.goal-update-track span {
+  display: block; width: 100%; height: 100%; border-radius: inherit; background: #237a58;
+  transform-origin: left; transform: scaleX(var(--progress-to));
+  animation: goal-progress-increase 800ms 180ms ease-out both;
+}
+@keyframes goal-progress-increase {
+  from { transform: scaleX(var(--progress-from)); }
+  to { transform: scaleX(var(--progress-to)); }
+}
+.celebration .icon-btn { flex: none; width: 32px; height: 32px; color: inherit; }
+.celebration-confetti { position: absolute; inset: 0; pointer-events: none; }
+.celebration-confetti span {
+  position: absolute; bottom: 48%; width: 6px; height: 10px; border-radius: 2px;
+  background: var(--color); opacity: 0;
+  animation: celebration-confetti 1050ms var(--delay) ease-out both;
+}
+.celebration-confetti span:nth-child(3n) { width: 7px; height: 7px; border-radius: 50%; }
+@keyframes celebration-appear {
+  from { opacity: 0; transform: translateY(12px); }
+}
+@keyframes celebration-confetti {
+  12% { opacity: 1; }
+  55% { opacity: 1; transform: translate(var(--drift), calc(-1 * var(--fall))) rotate(170deg); }
+  to { opacity: 0; transform: translate(calc(1.6 * var(--drift)), -30px) rotate(450deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .celebration { animation: none; }
+  .goal-update-track span { animation: none; }
+  .celebration-confetti { display: none; }
+}
 .notice .icon-btn { width: 30px; height: 30px; color: inherit; }
 .danger-text { color: #a1263b; }
 .detail-grid { margin: 0; }
@@ -165,10 +223,11 @@ th, td { text-align: left; padding: 8px 5px; border-bottom: 1px solid var(--bord
   }
   .form-stack > :not(.exercise-panel) { grid-column: 1 / -1; }
 }
+@media (max-width: 1100px) {
+  .overview-grid { grid-template-columns: 1fr; }
+}
 @media (max-width: 900px) {
   .shell { grid-template-columns: 190px minmax(0, 1fr); }
-  .overview-grid { grid-template-columns: 1fr; }
-  .stat-card { padding: 12px; }
 }
 @media (max-width: 700px) {
   .shell { display: block; }
@@ -182,9 +241,11 @@ th, td { text-align: left; padding: 8px 5px; border-bottom: 1px solid var(--bord
 }
 @media (max-width: 520px) {
   .page-heading, .hero { flex-wrap: wrap; }
-  .stat-grid, .card-grid { grid-template-columns: 1fr; gap: 9px; }
-  .stat-card { display: grid; grid-template-columns: 1fr auto; column-gap: 10px; }
-  .stat-top { justify-content: flex-end; flex-direction: row-reverse; }
+  .card-grid, .stat-grid, .record-row { grid-template-columns: 1fr; }
+  .stat-grid { padding-block: 6px; }
+  .stat { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; align-items: center; padding: 6px 0; }
+  .stat + .stat { border-inline-start: 0; border-top: 1px solid var(--border); }
+  .stat-value { font-size: 1.45rem; }
   .workout-row { grid-template-columns: minmax(0, 1fr) auto; }
   .workout-row time { grid-column: 1; grid-row: 2; }
   .workout-row .text-link { justify-self: end; }

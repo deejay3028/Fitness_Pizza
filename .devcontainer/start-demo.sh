@@ -2,6 +2,7 @@
 set -euo pipefail
 
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+# Keep the same database password when this Codespace restarts.
 env_file=.env.codespaces
 if [[ ! -s "$env_file" ]]; then
   password=$(node -p "require('node:crypto').randomBytes(24).toString('hex')")
@@ -9,6 +10,6 @@ if [[ ! -s "$env_file" ]]; then
 fi
 
 compose=(docker compose --project-name fitness-pizza-codespaces --env-file "$env_file")
+export SEED_DEMO=true
 "${compose[@]}" up --build -d --wait --wait-timeout 120
-"${compose[@]}" exec -T backend npm run seed
 printf 'Fitness Pizza is ready. Open port 8080 in the Ports tab.\n'

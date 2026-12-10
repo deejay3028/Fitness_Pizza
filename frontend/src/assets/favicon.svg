@@ -1,0 +1,13 @@
+<!-- Draws the pizza icon used in the browser tab. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <rect width="32" height="32" rx="8" fill="#ffdc64"/>
+  <g stroke="#151e3a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M8 22A19 19 0 0 1 20 7l5 18Z"/>
+    <path d="M12 23a15 15 0 0 1 9-12"/>
+  </g>
+  <g fill="#151e3a">
+    <circle cx="19" cy="16.5" r="1.4"/>
+    <circle cx="16.5" cy="20.5" r="1.4"/>
+    <circle cx="21" cy="21" r="1.1"/>
+  </g>
+</svg>
