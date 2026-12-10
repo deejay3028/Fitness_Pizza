@@ -18,7 +18,6 @@ compose=(docker compose --project-name fitness-pizza-production --project-direct
   --file "$root/docker-compose.yml" --env-file "$DEPLOY_DIR/.env")
 export API_IMAGE="fitness-pizza-api:$RELEASE_SHA"
 export WEB_IMAGE="fitness-pizza-web:$RELEASE_SHA"
-export SEED_DEMO=false
 
 docker load --input "$IMAGE_ARCHIVE"
 docker image inspect "$API_IMAGE" "$WEB_IMAGE" >/dev/null

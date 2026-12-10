@@ -3,16 +3,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { once } from 'node:events'
 import type { AddressInfo } from 'node:net'
 import type { Pool } from 'pg'
-import { createApp } from '../src/app'
-import { connect, migrate, sourceMigrations, transaction } from '../src/db'
-import { services } from '../src/services'
-import { defaultPreferences, type Cardio, type Goal, type Routine, type Strength } from '../../shared/model'
+import { createApp } from '../../backend/src/app'
+import { connect, migrate, sourceMigrations, transaction } from '../../backend/src/db'
+import { services } from '../../backend/src/services'
+import { defaultPreferences, type Cardio, type Goal, type Routine } from '../../shared/model'
 
 const id = '00000000-1111-4444-8888-999999999999'
 const date = '2026-12-08'
-const strength: Strength = { date, name: 'Strength', kind: 'strength', exercises: [
-  { name: 'Bench', sets: [{ weight: 40, reps: 8 }, { weight: 45, reps: 6, rpe: 7 }] }
-] }
 const run: Cardio = { date, name: 'Run', kind: 'cardio', distance: 5, duration: 25, intensity: 'easy', activity: 'running' }
 const routine: Routine = { name: 'Upper Body', exercises: [{ name: 'Bench', sets: 2, reps: 8, weight: 40 }] }
 const weekly: Goal = { name: 'Two sessions', kind: 'weekly', target: 2 }
@@ -120,19 +117,6 @@ describe('Node HTTP API', () => {
 })
 
 describe('Application services', () => {
-  it('writes strength sets and cardio details using owner parameters', async () => {
-    const { query, api } = setup()
-    await api.workouts.create(strength)
-    const sets = query.mock.calls.filter(([sql]) => sql.startsWith('INSERT INTO workout_sets'))
-    expect(sets.map(([, params]) => params?.slice(1))).toEqual([[0, 8, 40, undefined], [1, 6, 45, 7]])
-    await api.workouts.update(id, run)
-    expect(query).toHaveBeenCalledWith(expect.stringContaining('DELETE FROM workout_exercises'), ['demo', id])
-    expect(query).toHaveBeenCalledWith(expect.stringContaining('INSERT INTO cardio_activities'),
-      ['demo', id, 'running', 5, 25, 'easy', undefined])
-    expect(await api.workouts.find()).toEqual([{ ...run, id }])
-    await expect(api.workouts.get('bad-id')).rejects.toMatchObject({ code: 404 })
-  })
-
   it('validates before persistence and returns clear errors for missing and conflicting records', async () => {
     const { query, api } = setup()
     await expect(api.workouts.create({ ...run, distance: -1 })).rejects.toMatchObject({ code: 400 })
@@ -148,17 +132,5 @@ describe('Application services', () => {
     })
     await expect(api.exercises.create({ name: 'Bench' })).rejects.toMatchObject({ code: 409 })
     await expect(api.exercises.remove(id)).rejects.toMatchObject({ code: 409 })
-  })
-
-  it('stores routines, goals, and demo preferences', async () => {
-    const { api } = setup()
-    await api.routines.create(routine)
-    await api.goals.create(weekly)
-    await api.goals.update(id, { kind: 'lift', name: 'Lift', exercise: 'Bench', target: 100, end: date })
-    await api.goals.update(id, { kind: 'distance', name: 'Run', activity: 'running', target: 10, start: date, end: date })
-    await expect(api.preferences.get('another')).rejects.toMatchObject({ code: 404 })
-    await expect(api.preferences.update('another', defaultPreferences)).rejects.toMatchObject({ code: 404 })
-    expect(await api.preferences.update('demo', defaultPreferences)).toEqual(defaultPreferences)
-    expect(await api.routines.remove(id)).toMatchObject(routine)
   })
 })

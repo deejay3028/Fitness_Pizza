@@ -16,8 +16,8 @@
     "lint": "eslint .",
     "test": "vitest run",
     "coverage": "npm test -- --coverage",
-    "test:integration": "vitest run --config backend/vitest.integration.config.ts",
-    "test:browser": "playwright test --config frontend/tests/browser/playwright.config.ts"
+    "test:integration": "vitest run --config tests/integration/vitest.config.ts",
+    "test:browser": "playwright test --config tests/integration/playwright.config.ts"
   },
   "dependencies": {
     "chart.js": "^4.4.9",

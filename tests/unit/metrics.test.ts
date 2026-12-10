@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { defaultPreferences, goalSchema, preferencesSchema, routineSchema, workoutSchema, type Cardio, type Strength } from './model'
+import { defaultPreferences, goalSchema, preferencesSchema, routineSchema, workoutSchema, type Cardio, type Strength } from '../../shared/model'
 import {
   displayNumber, filterWorkouts, fromDistance, fromRoutine, fromWeight, goalProgress,
   localDate, pace, toDistance, toWeight, weekDates, weeklyStats
-} from './metrics'
+} from '../../shared/metrics'
 
 const day = '2026-12-08'
 const strength: Strength = {

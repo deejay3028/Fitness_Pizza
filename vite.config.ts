@@ -7,7 +7,8 @@ export default defineConfig({
     proxy: { '/api': process.env.API_PROXY_TARGET || 'http://localhost:3030' }
   },
   test: {
-    exclude: [...configDefaults.exclude, '**/*.integration.test.ts', 'frontend/tests/browser/**', 'dist-api/**', '.tools/**'],
+    include: ['tests/unit/**/*.test.ts'],
+    exclude: configDefaults.exclude,
     coverage: {
       provider: 'v8',
       include: ['shared/**/*.ts', 'backend/src/**/*.ts', 'frontend/src/**/*.{ts,vue}'],

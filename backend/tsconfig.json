@@ -5,6 +5,5 @@
     "module": "NodeNext", "moduleResolution": "NodeNext",
     "types": ["node"], "rootDir": "..", "outDir": "../dist-api"
   },
-  "include": ["src/**/*.ts", "../shared/**/*.ts"],
-  "exclude": ["../shared/**/*.test.ts"]
+  "include": ["src/**/*.ts", "../shared/**/*.ts"]
 }

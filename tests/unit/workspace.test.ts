@@ -6,10 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory } from 'vue-router'
 import { defaultPreferences, preferencesSchema, type Cardio, type Routine, type Strength } from '../../shared/model'
 import { localDate } from '../../shared/metrics'
-import App from '../src/App.vue'
-import { check, inputAmount, measurement, quantity } from '../src/forms'
-import { makeRouter } from '../src/router'
-import { request } from '../src/api'
+import App from '../../frontend/src/App.vue'
+import { check, inputAmount, measurement, quantity } from '../../frontend/src/forms'
+import { makeRouter } from '../../frontend/src/router'
+import { request } from '../../frontend/src/api'
 
 vi.mock('chart.js', () => ({
   Chart: class {
@@ -106,7 +106,7 @@ async function submit() {
 describe('Fitness Pizza views', () => {
   it('renders dashboard metrics, handles the mobile menu, and opens workout categories', async () => {
     await open('/')
-    expect(wrapper.text()).toContain('Welcome, Demo Athlete!')
+    expect(wrapper.get('h1').text()).toContain('Demo Athlete')
     expect(wrapper.text()).toContain('Push Day')
     expect(wrapper.text()).toContain('67%')
     expect(wrapper.findAll('.stat-value').map(item => item.text())).toEqual(['2', '3 mi', '1'])
@@ -317,7 +317,7 @@ describe('Fitness Pizza views', () => {
     await submit()
     expect(preferences).toEqual({ name: 'Test Athlete', weight: 'kg', distance: 'km' })
     await navigate('/')
-    expect(wrapper.text()).toContain('Welcome, Test Athlete!')
+    expect(wrapper.get('h1').text()).toContain('Test Athlete')
     expect(wrapper.text()).toContain('4.83 km')
   })
 

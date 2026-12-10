@@ -1,7 +1,7 @@
 // Exercises workout logging, routine drafts, and saved measurement preferences through the browser.
 import { expect, test, type Page } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
-import type { Preferences } from '../../../shared/model'
+import type { Preferences } from '../../shared/model'
 
 async function dismissGoalNotifications(page: Page) {
   await expect(page).toHaveURL(/\/history$/)

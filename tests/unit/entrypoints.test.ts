@@ -13,18 +13,18 @@ const mocks = vi.hoisted(() => {
   const writeWorkout = vi.fn()
   return { query, end, migrate, listen, teardown, writeGoal, writeRoutine, writeWorkout }
 })
-vi.mock('../src/db.js', () => ({
+vi.mock('../../backend/src/db.js', () => ({
   connect: () => ({ end: mocks.end }),
   migrate: mocks.migrate,
   transaction: (_pool: unknown, operation: (db: object) => unknown) => operation({ query: mocks.query })
 }))
-vi.mock('../src/app.js', () => ({
+vi.mock('../../backend/src/app.js', () => ({
   createApp: () => Object.assign(new EventEmitter(), {
     listen: mocks.listen,
     [Symbol.asyncDispose]: mocks.teardown
   })
 }))
-vi.mock('../src/services.js', () => ({
+vi.mock('../../backend/src/services.js', () => ({
   writeGoal: mocks.writeGoal, writeRoutine: mocks.writeRoutine, writeWorkout: mocks.writeWorkout
 }))
 
@@ -47,7 +47,7 @@ describe('entrypoints', () => {
     mocks.listen.mockImplementation(function (this: EventEmitter) {
       setTimeout(() => this.emit('listening'), 0)
     })
-    await import('../src/server')
+    await import('../../backend/src/server')
     expect(mocks.migrate).toHaveBeenCalledOnce()
     expect(mocks.listen).toHaveBeenCalledWith(3030, '127.0.0.1')
     expect(mocks.writeWorkout).not.toHaveBeenCalled()
@@ -65,7 +65,7 @@ describe('entrypoints', () => {
       expect(mocks.writeGoal).toHaveBeenCalledTimes(3)
       setTimeout(() => this.emit('listening'), 0)
     })
-    await import('../src/server')
+    await import('../../backend/src/server')
     expect(mocks.listen).toHaveBeenCalledOnce()
   })
 
@@ -75,20 +75,20 @@ describe('entrypoints', () => {
     mocks.listen.mockImplementationOnce(function (this: EventEmitter) {
       setTimeout(() => this.emit('error', new Error('Cannot listen')), 0)
     })
-    await expect(import('../src/server')).rejects.toThrow('Cannot listen')
+    await expect(import('../../backend/src/server')).rejects.toThrow('Cannot listen')
     expect(mocks.listen).toHaveBeenCalledWith(9000, '0.0.0.0')
     expect(mocks.end).toHaveBeenCalledOnce()
   })
 
   it('seeds sample records once per database', async () => {
     mocks.query.mockResolvedValue({ rowCount: 1 })
-    await import('../src/seed')
+    await import('../../backend/src/seed')
     expect(mocks.writeRoutine).toHaveBeenCalledTimes(2)
     expect(mocks.writeWorkout).toHaveBeenCalledTimes(6)
     expect(mocks.writeGoal).toHaveBeenCalledTimes(3)
     vi.resetModules()
     mocks.query.mockResolvedValue({ rowCount: 0 })
-    await import('../src/seed')
+    await import('../../backend/src/seed')
     expect(mocks.writeGoal).toHaveBeenCalledTimes(3)
     expect(mocks.end).toHaveBeenCalledTimes(2)
   })

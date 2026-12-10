@@ -28,7 +28,7 @@ const period = computed(() => formatDate(stats.value.days[0].date, { month: 'sho
 <template>
   <section class="hero">
     <div><p class="hero-date"><CalendarDays :size="17" /> {{ formatDate(store.today, { weekday: 'long', month: 'long', day: 'numeric' }) }}</p>
-      <h1>Welcome, {{ store.preferences.name }}!</h1>
+      <h1>Hello There, {{ store.preferences.name }}!</h1>
       <p>Your workouts, goals, and progress for the week.</p>
     </div>
     <RouterLink to="/log" class="btn primary"><Plus :size="19" /> Start a workout</RouterLink>

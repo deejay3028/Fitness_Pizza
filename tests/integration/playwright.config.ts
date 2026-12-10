@@ -6,6 +6,7 @@ if (!baseURL) throw new Error('Set BROWSER_TEST_URL to the disposable Compose st
 
 export default defineConfig({
   testDir: '.',
+  testMatch: '*.spec.ts',
   workers: 1, // Workflows share the demo account in a disposable Compose stack.
   use: {
     baseURL,
