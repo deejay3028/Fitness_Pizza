@@ -1,7 +1,16 @@
 // Exercises workout logging, routine drafts, and saved measurement preferences through the browser.
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
 import type { Preferences } from '../../../shared/model'
+
+async function dismissGoalNotifications(page: Page) {
+  await expect(page).toHaveURL(/\/history$/)
+  const dismiss = page.getByRole('button', { name: /^Dismiss goal (celebration|progress)$/ })
+  // A save can open a completion dialog followed by a separate progress dialog.
+  for (let index = 0; index < 2 && await dismiss.isVisible(); index++) {
+    await dismiss.click()
+  }
+}
 
 test('logs cardio through the UI and finds the saved workout after reload', async ({ page }) => {
   const name = 'Browser run ' + randomUUID().slice(0, 8)
@@ -14,6 +23,7 @@ test('logs cardio through the UI and finds the saved workout after reload', asyn
   await page.getByLabel('Duration (minutes)').fill('24')
   await expect(page.getByLabel('Average pace')).toHaveValue('8:00 / mi')
   await page.getByRole('button', { name: 'Save workout' }).click()
+  await dismissGoalNotifications(page)
 
   await expect(page.getByRole('heading', { name: 'Workout history' })).toBeVisible()
   await page.reload()
@@ -40,6 +50,7 @@ test('starts a strength workout from a routine and keeps the saved template', as
   await firstWeight.fill('140')
   await page.getByLabel('Workout name').fill(name)
   await page.getByRole('button', { name: 'Save workout' }).click()
+  await dismissGoalNotifications(page)
   await page.getByRole('link', { name: 'View ' + name }).click()
   await expect(page.getByRole('cell', { name: '140', exact: true })).toBeVisible()
 
